@@ -1,6 +1,7 @@
 fn main() {
-    // La versión final pide administrador. En desarrollo no: las fases 1 a 3
-    // solo leen, y así `tauri dev` funciona desde una terminal normal.
+    // La versión final pide administrador. En desarrollo no, para que
+    // `tauri dev` funcione desde una terminal normal: buscar no lo necesita, y
+    // para respaldar o instalar hay que abrir la terminal como administrador.
     let release = std::env::var("PROFILE").is_ok_and(|p| p == "release");
     let manifest = if release {
         include_str!("windows/release.manifest")
@@ -17,6 +18,15 @@ fn main() {
         "search_windows_update",
         "search_catalog",
         "compare_drivers",
+        "get_restore_status",
+        "create_restore_point",
+        "open_system_protection",
+        "estimate_backup",
+        "create_backup",
+        "list_backups",
+        "delete_backup",
+        "get_exclusions",
+        "set_exclusions",
         "set_theme",
         "window_ready",
         "window_minimize",

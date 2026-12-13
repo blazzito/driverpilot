@@ -10,8 +10,9 @@
   const byId = $derived(new Map((scan.devices ?? []).map((d) => [d.instanceId, d])));
   const devicesOf = (ids: string[]): Device[] => ids.map((id) => byId.get(id)).filter((d): d is Device => d !== undefined);
 
-  const recommended = $derived(scan.proposals.filter((p) => p.verdict === "recommended"));
-  const older = $derived(scan.proposals.filter((p) => p.verdict === "olderMoreSpecific"));
+  const recommended = $derived(scan.proposals.filter((p) => p.verdict === "recommended" && p.excluded === null));
+  const older = $derived(scan.proposals.filter((p) => p.verdict === "olderMoreSpecific" && p.excluded === null));
+  const excluded = $derived(scan.proposals.filter((p) => p.excluded !== null));
 
   // De Windows Update: lo que es para algo no conectado, y lo que no pasa
   // nuestras reglas (más antiguo, o genérico frente al del fabricante).
@@ -122,7 +123,9 @@
       </ul>
     {:else if !scan.searching && (scan.wuResult || scan.catalogResult)}
       <p class="border-t border-line px-4 py-3 text-[13px] text-muted">
-        {tr("No encontramos drivers más nuevos para los dispositivos conectados.", "We found no newer drivers for the connected devices.")}
+        {excluded.length > 0
+          ? tr("Solo hay actualizaciones para lo que tienes excluido.", "The only updates are for things you've excluded.")
+          : tr("No encontramos drivers más nuevos para los dispositivos conectados.", "We found no newer drivers for the connected devices.")}
       </p>
     {/if}
 
@@ -158,6 +161,14 @@
         {/each}
         {#each rejected as offer (offer.updateId)}
           <UpdateRow {offer} sources={[offer.source]} devices={devicesOf(offer.deviceIds)} />
+        {/each}
+      </ul>
+    {/if}
+    {#if excluded.length > 0}
+      {@render heading(tr("Excluidos: cámbialo en la pestaña Exclusiones", "Excluded: change this in the Exclusions tab"))}
+      <ul class="bg-surface-2">
+        {#each excluded as p (p.offer.updateId + p.deviceIds[0])}
+          <UpdateRow offer={p.offer} sources={p.sources} matchedId={p.matchedId} devices={devicesOf(p.deviceIds)} excluded={p.excluded} />
         {/each}
       </ul>
     {/if}

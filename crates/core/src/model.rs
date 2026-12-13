@@ -146,6 +146,17 @@ pub enum Verdict {
     OlderMoreSpecific,
 }
 
+/// Regla del usuario que excluye una propuesta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ExclusionReason {
+    NvidiaDisplay,
+    NvidiaAudio,
+    Firmware,
+    Provider,
+    Device,
+}
+
 /// El mejor driver encontrado para uno o varios dispositivos iguales.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -159,4 +170,6 @@ pub struct Proposal {
     /// `true` si es un Hardware ID; `false` si es un ID compatible.
     pub exact: bool,
     pub device_ids: Vec<String>,
+    /// No se debe ofrecer, y por qué.
+    pub excluded: Option<ExclusionReason>,
 }

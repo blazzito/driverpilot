@@ -1,23 +1,30 @@
 //! Lo que puede pedir la interfaz. Al añadir un comando, declararlo también
 //! en `build.rs`, `capabilities/default.json` y `main.rs`.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use driverpilot_core::model::{
     CatalogResult, Device, DriverOffer, Proposal, WuSearchResult, WuStatus,
 };
+use driverpilot_core::safety;
+use driverpilot_core::safety::backup::{self, Backup, Estimate};
+use driverpilot_core::safety::exclusions::{self, Exclusions};
+use driverpilot_core::safety::restore::{self, RestorePoint, RestoreStatus};
 use driverpilot_core::sources::{catalog, windows_update};
 use driverpilot_core::{Error, devices, matching, wu_service};
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, State, WebviewWindow};
 
 const CATALOG_PROGRESS: &str = "catalog-progress";
+const BACKUP_PROGRESS: &str = "backup-progress";
 
 /// Lo que se conserva entre comandos.
 pub struct AppState {
     /// Los del último escaneo: con ellos se busca y se compara.
     devices: Mutex<Arc<Vec<Device>>>,
     catalog: catalog::Client,
+    exclusions: Mutex<Exclusions>,
 }
 
 impl AppState {
@@ -26,12 +33,37 @@ impl AppState {
         Ok(Self {
             devices: Mutex::default(),
             catalog: catalog::Client::new(memory)?,
+            exclusions: Mutex::new(load_exclusions()),
         })
     }
 
     fn devices(&self) -> Arc<Vec<Device>> {
         Arc::clone(&self.devices.lock().unwrap_or_else(PoisonError::into_inner))
     }
+
+    fn exclusions(&self) -> MutexGuard<'_, Exclusions> {
+        self.exclusions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn exclusions_file() -> driverpilot_core::Result<PathBuf> {
+    exclusions::file(&crate::paths::local_data().unwrap_or_default())
+}
+
+/// Si no se pueden leer, se usan las iniciales, que son prudentes. Un archivo
+/// dañado se aparta: guardar encima borraría lo que el usuario eligió.
+fn load_exclusions() -> Exclusions {
+    let result = exclusions_file().and_then(|file| {
+        Exclusions::load(&file).inspect_err(|_| {
+            let _ = std::fs::rename(&file, file.with_extension("dañado.json"));
+        })
+    });
+    result.unwrap_or_else(|e| {
+        tracing::error!("{e}");
+        Exclusions::default()
+    })
 }
 
 /// Error para la interfaz: `code` elige el texto traducido y `detail` es el
@@ -54,7 +86,7 @@ impl From<Error> for CommandError {
 /// Ejecuta en un hilo aparte algo que bloquea, para no congelar la ventana.
 async fn blocking<T: Send + 'static>(
     name: &'static str,
-    work: fn() -> driverpilot_core::Result<T>,
+    work: impl FnOnce() -> driverpilot_core::Result<T> + Send + 'static,
 ) -> Result<T, CommandError> {
     let result = match tauri::async_runtime::spawn_blocking(work).await {
         Ok(Ok(value)) => return Ok(value),
@@ -121,7 +153,80 @@ pub async fn search_catalog(
 
 #[tauri::command]
 pub fn compare_drivers(state: State<'_, AppState>, offers: Vec<DriverOffer>) -> Vec<Proposal> {
-    matching::proposals(&state.devices(), &offers)
+    matching::proposals(&state.devices(), &offers, &state.exclusions())
+}
+
+#[tauri::command]
+pub fn get_exclusions(state: State<'_, AppState>) -> Exclusions {
+    state.exclusions().clone()
+}
+
+/// Solo se aplican si se pudieron guardar.
+#[tauri::command]
+pub fn set_exclusions(
+    state: State<'_, AppState>,
+    exclusions: Exclusions,
+) -> Result<(), CommandError> {
+    let mut current = state.exclusions();
+    exclusions_file()
+        .and_then(|file| exclusions.save(&file))
+        .inspect_err(|e| tracing::error!("{e}"))?;
+    *current = exclusions;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_restore_status() -> Result<RestoreStatus, CommandError> {
+    blocking("get_restore_status", || Ok(restore::status())).await
+}
+
+#[tauri::command]
+pub async fn create_restore_point(description: String) -> Result<RestorePoint, CommandError> {
+    blocking("create_restore_point", move || {
+        restore::create(&description)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn open_system_protection() -> Result<(), CommandError> {
+    blocking("open_system_protection", safety::open_system_protection).await
+}
+
+#[tauri::command]
+pub async fn estimate_backup() -> Result<Estimate, CommandError> {
+    blocking("estimate_backup", || {
+        Ok(backup::estimate(&devices::list_present()?))
+    })
+    .await
+}
+
+#[derive(Clone, Serialize)]
+struct BackupProgress {
+    done: usize,
+    total: usize,
+}
+
+/// Respalda todos los drivers de fabricante en uso. Avisa con `backup-progress`.
+#[tauri::command]
+pub async fn create_backup(window: WebviewWindow) -> Result<Backup, CommandError> {
+    blocking("create_backup", move || {
+        // Se leen de nuevo: pudieron cambiar desde el último escaneo.
+        backup::create(&devices::list_present()?, |done, total| {
+            let _ = window.emit(BACKUP_PROGRESS, BackupProgress { done, total });
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_backups() -> Result<Vec<Backup>, CommandError> {
+    blocking("list_backups", backup::list).await
+}
+
+#[tauri::command]
+pub async fn delete_backup(id: String) -> Result<(), CommandError> {
+    blocking("delete_backup", move || backup::delete(&id)).await
 }
 
 #[derive(Deserialize)]

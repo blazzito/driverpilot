@@ -96,10 +96,16 @@ class Scan {
     }
   }
 
-  /** Compara todo lo encontrado hasta ahora. Solo cuenta la última llamada. */
+  /** Suma lo encontrado y compara todo. */
   async #add(offers: DriverOffer[]): Promise<void> {
     const key = (o: DriverOffer): string => `${o.source}:${o.updateId}`;
     this.#offers = [...new Map([...this.#offers, ...offers].map((o) => [key(o), o])).values()];
+    await this.compare();
+  }
+
+  /** Solo cuenta la última llamada. Al cambiar las exclusiones basta con esto:
+   *  no hace falta volver a buscar. */
+  async compare(): Promise<void> {
     const comparison = ++this.#comparison;
     const proposals = await api.compareDrivers(this.#offers);
     if (comparison === this.#comparison) this.proposals = proposals;

@@ -1,39 +1,20 @@
 //! Windows Update Agent por COM. Todo el `unsafe` de esta fuente vive aquí.
 
 use windows::Win32::Foundation::{DECIMAL, VARIANT_TRUE};
-use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
-};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::UpdateAgent::{
     IUpdate, IUpdate3, IUpdateSession, IWindowsDriverUpdate, IWindowsDriverUpdate4, UpdateSession,
     orcSucceeded, orcSucceededWithErrors,
 };
 use windows::core::{BSTR, Interface};
 
+use crate::com::Com;
 use crate::date;
 use crate::error::{Error, Result};
 use crate::model::{DriverOffer, Source, WuSearchResult};
 
 /// Solo drivers pendientes: nunca otras actualizaciones de Windows.
 const CRITERIA: &str = "IsInstalled=0 and IsHidden=0 and Type='Driver'";
-
-/// COM inicializado en este hilo; se cierra al soltarse.
-struct Com;
-
-impl Com {
-    fn init() -> windows::core::Result<Self> {
-        // SAFETY: cada inicialización correcta se empareja con `Drop`.
-        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
-        Ok(Self)
-    }
-}
-
-impl Drop for Com {
-    fn drop(&mut self) {
-        // SAFETY: empareja la inicialización de `init`, en el mismo hilo.
-        unsafe { CoUninitialize() };
-    }
-}
 
 pub fn search() -> Result<WuSearchResult> {
     // Primero en crearse y último en soltarse: los objetos COM de `run` ya no

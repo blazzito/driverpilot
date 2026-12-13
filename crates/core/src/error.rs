@@ -23,11 +23,46 @@ pub enum Error {
     CatalogBusy,
     #[error("El Catalog de Microsoft devolvió una página que no se reconoce")]
     CatalogFormat,
+    #[error("Hace falta ejecutar la app como administrador")]
+    NeedsAdmin,
+    #[error("Ya hay otra operación en curso")]
+    Busy,
+    #[error("Protección del sistema está desactivada")]
+    ProtectionOff,
+    #[error("Windows no pudo crear el punto de restauración (código {0})")]
+    RestorePoint(u32),
+    #[error("Windows no guardó el punto de restauración")]
+    RestorePointMissing,
+    #[error("No se pudieron leer los puntos de restauración: {0}")]
+    RestoreList(#[source] windows::core::Error),
+    #[error("La lectura de los puntos de restauración se interrumpió")]
+    RestoreThread,
+    #[error("Ningún dispositivo usa un driver de fabricante que respaldar")]
+    NothingToBackUp,
+    #[error("pnputil terminó con el código {0}")]
+    Pnputil(i32),
+    #[error("El driver exportado está incompleto")]
+    IncompleteBackup,
+    #[error("Ese respaldo ya no existe")]
+    UnknownBackup,
+    #[error("La carpeta {0} no la creó la app, o alguien cambió sus permisos")]
+    UnsafeFolder(String),
+    #[error("No se pudo {action}: {source}")]
+    Io {
+        action: &'static str,
+        source: std::io::Error,
+    },
+    #[error("Windows devolvió un error: {0}")]
+    Windows(#[source] windows::core::Error),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
+    pub(crate) fn io(action: &'static str, source: std::io::Error) -> Self {
+        Self::Io { action, source }
+    }
+
     /// Identificador estable con el que la interfaz elige el mensaje.
     pub fn code(&self) -> &'static str {
         match self {
@@ -37,10 +72,22 @@ impl Error {
             Self::WuSearch(e) if is_offline(e.code()) => "offline",
             Self::WuSearch(e) if e.code() == SERVICE_DISABLED => "wuDisabled",
             Self::WuSearch(_) | Self::WuSearchResult(_) | Self::WuThread => "wuSearch",
-            Self::WindowsBuild => "internal",
+            Self::WindowsBuild | Self::Windows(_) => "internal",
             Self::CatalogNetwork(_) => "catalogNetwork",
             Self::CatalogBusy => "catalogBusy",
             Self::CatalogFormat => "catalogFormat",
+            Self::NeedsAdmin => "needsAdmin",
+            Self::Busy => "busy",
+            Self::ProtectionOff => "protectionOff",
+            Self::RestorePoint(_)
+            | Self::RestorePointMissing
+            | Self::RestoreList(_)
+            | Self::RestoreThread => "restorePoint",
+            Self::NothingToBackUp => "nothingToBackUp",
+            Self::Pnputil(_) | Self::IncompleteBackup => "backup",
+            Self::UnknownBackup => "unknownBackup",
+            Self::UnsafeFolder(_) => "unsafeFolder",
+            Self::Io { .. } => "io",
         }
     }
 }

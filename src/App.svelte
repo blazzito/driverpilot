@@ -5,6 +5,8 @@
   import type { IconName } from "./lib/icons";
   import { tr } from "./lib/prefs.svelte";
   import TitleBar from "./lib/TitleBar.svelte";
+  import BackupsView from "./views/BackupsView.svelte";
+  import ExclusionsView from "./views/ExclusionsView.svelte";
   import ScanView from "./views/ScanView.svelte";
   import SettingsView from "./views/SettingsView.svelte";
 
@@ -19,7 +21,11 @@
     { id: "settings", icon: "gear", text: tr("Ajustes", "Settings") },
   ]);
 
-  onMount(() => void api.windowReady());
+  onMount(() => {
+    void api.windowReady();
+    // Lleva a donde se ve qué se está haciendo.
+    void api.onCloseBlocked(() => (tab = "history"));
+  });
 </script>
 
 <div class="flex h-full flex-col">
@@ -43,14 +49,12 @@
     <main class="flex min-w-0 flex-1 flex-col">
       {#if tab === "scan"}
         <ScanView />
-      {:else if tab === "settings"}
-        <SettingsView />
+      {:else if tab === "history"}
+        <BackupsView />
+      {:else if tab === "exclusions"}
+        <ExclusionsView />
       {:else}
-        <p class="m-auto max-w-sm p-8 text-center text-muted">
-          {tab === "history"
-            ? tr("Aquí verás lo instalado y podrás revertirlo. Todavía no está disponible.", "You'll see what was installed and be able to revert it here. Not available yet.")
-            : tr("Aquí elegirás qué dispositivos no actualizar. Todavía no está disponible.", "You'll choose which devices not to update here. Not available yet.")}
-        </p>
+        <SettingsView />
       {/if}
     </main>
   </div>

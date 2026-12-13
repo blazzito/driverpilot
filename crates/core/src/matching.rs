@@ -8,7 +8,10 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use crate::model::{Device, DriverOffer, InstalledDriver, Proposal, Source, Verdict};
+use crate::model::{
+    Device, DriverOffer, ExclusionReason, InstalledDriver, Proposal, Source, Verdict,
+};
+use crate::safety::exclusions::Exclusions;
 
 /// Intel pone esta fecha a propósito en drivers que solo dan nombre al
 /// dispositivo. No dice nada de su antigüedad.
@@ -41,7 +44,9 @@ pub fn installed_position(device: &Device) -> usize {
 
 /// `None` si el driver no sirve para el dispositivo o no mejora el actual.
 pub fn judge(device: &Device, offer: &DriverOffer) -> Option<Match> {
-    if !is_base_driver(offer) {
+    // Las extensiones se suman al driver en vez de sustituirlo: no se comparan
+    // con lo instalado.
+    if mentions(offer, "extension") {
         return None;
     }
     let position = device_ids(device).position(|own| {
@@ -73,14 +78,22 @@ pub fn judge(device: &Device, offer: &DriverOffer) -> Option<Match> {
     }
 }
 
-/// Las extensiones se suman al driver en vez de sustituirlo, y el firmware no
-/// se puede revertir de forma fiable: ninguno se compara con lo instalado.
-fn is_base_driver(offer: &DriverOffer) -> bool {
-    let excluded = |text: &str| {
-        text.split(|c: char| !c.is_alphanumeric())
-            .any(|w| w.eq_ignore_ascii_case("extension") || w.eq_ignore_ascii_case("firmware"))
-    };
-    !excluded(&offer.title) && !offer.class.as_deref().is_some_and(excluded)
+/// Firmware, incluida la BIOS: Windows lo reparte como si fuera un driver.
+pub fn is_firmware(device: &Device, offer: &DriverOffer) -> bool {
+    mentions(offer, "firmware")
+        || device
+            .class
+            .as_deref()
+            .is_some_and(|class| class.eq_ignore_ascii_case("firmware"))
+}
+
+/// El título o la clase tienen esa palabra.
+pub fn mentions(offer: &DriverOffer, word: &str) -> bool {
+    [Some(offer.title.as_str()), offer.class.as_deref()]
+        .into_iter()
+        .flatten()
+        .flat_map(|text| text.split(|c: char| !c.is_alphanumeric()))
+        .any(|w| w.eq_ignore_ascii_case(word))
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -146,15 +159,26 @@ fn is_microsoft(provider: Option<&str>) -> bool {
 }
 
 /// La mejor propuesta para cada dispositivo, juntando todas las fuentes. Los
-/// dispositivos que reciben el mismo driver van en una sola propuesta.
-pub fn proposals(devices: &[Device], offers: &[DriverOffer]) -> Vec<Proposal> {
-    let mut grouped: BTreeMap<(Verdict, usize, String), Proposal> = BTreeMap::new();
+/// dispositivos que reciben el mismo driver van en una sola propuesta. Las
+/// excluidas también salen, marcadas.
+pub fn proposals(
+    devices: &[Device],
+    offers: &[DriverOffer],
+    exclusions: &Exclusions,
+) -> Vec<Proposal> {
+    type Key = (Verdict, usize, Option<ExclusionReason>, String);
+    let mut grouped: BTreeMap<Key, Proposal> = BTreeMap::new();
     for device in devices {
         let mut matches: Vec<_> = offers
             .iter()
             .enumerate()
             .filter_map(|(index, offer)| judge(device, offer).map(|m| (m, index, offer)))
             .collect();
+        // Si el mejor está excluido, que no tape a otro que sí se puede ofrecer.
+        let allowed = |offer| exclusions.reason(device, offer).is_none();
+        if matches.iter().any(|(_, _, offer)| allowed(offer)) {
+            matches.retain(|(_, _, offer)| allowed(offer));
+        }
         matches.sort_by(|(m1, _, o1), (m2, _, o2)| {
             m1.verdict
                 .cmp(&m2.verdict)
@@ -178,8 +202,9 @@ pub fn proposals(devices: &[Device], offers: &[DriverOffer]) -> Vec<Proposal> {
         sources.dedup();
 
         let installed = device.driver.as_ref().and_then(|d| d.version.clone());
+        let excluded = exclusions.reason(device, offer);
         grouped
-            .entry((best.verdict, index, installed.unwrap_or_default()))
+            .entry((best.verdict, index, excluded, installed.unwrap_or_default()))
             .or_insert_with(|| Proposal {
                 verdict: best.verdict,
                 offer: offer.clone(),
@@ -187,6 +212,7 @@ pub fn proposals(devices: &[Device], offers: &[DriverOffer]) -> Vec<Proposal> {
                 matched_id: matched_id.clone(),
                 exact: best.position < device.hardware_ids.len(),
                 device_ids: Vec::new(),
+                excluded,
             })
             .device_ids
             .push(device.instance_id.clone());
@@ -348,16 +374,36 @@ mod tests {
     }
 
     #[test]
-    fn extensiones_y_firmware_quedan_fuera() {
+    fn las_extensiones_quedan_fuera() {
         let d = device("Realtek", "1.0.0.0", "2020-01-01", SUBSYS);
-        for title in [
-            "Realtek Extension Driver Update (2.0.0.0)",
-            "Realtek - Firmware - 2.0.0.0",
-        ] {
-            let mut o = offer("Realtek", "2.0.0.0", "2026-01-01", SUBSYS);
-            o.title = title.into();
-            assert_eq!(judge(&d, &o), None, "{title}");
-        }
+        let mut o = offer("Realtek", "2.0.0.0", "2026-01-01", SUBSYS);
+        o.title = "Realtek Extension Driver Update (2.0.0.0)".into();
+        assert_eq!(judge(&d, &o), None);
+    }
+
+    #[test]
+    fn lo_excluido_sale_marcado_y_no_tapa_a_otro() {
+        let d = device("Realtek", "1.0.0.0", "2020-01-01", SUBSYS);
+        let mut firmware = offer("Realtek", "3.0.0.0", "2026-01-01", SUBSYS);
+        firmware.title = "Realtek - Firmware - 3.0.0.0".into();
+        let normal = offer("Realtek", "2.0.0.0", "2025-01-01", SUBSYS);
+        let find = |offers: &[DriverOffer], exclusions: &Exclusions| {
+            let result = proposals(std::slice::from_ref(&d), offers, exclusions);
+            assert_eq!(result.len(), 1);
+            (result[0].offer.version.clone(), result[0].excluded)
+        };
+        let initial = Exclusions::default();
+        assert_eq!(
+            find(std::slice::from_ref(&firmware), &initial),
+            (Some("3.0.0.0".into()), Some(ExclusionReason::Firmware))
+        );
+        let both = [firmware, normal];
+        assert_eq!(find(&both, &initial), (Some("2.0.0.0".into()), None));
+        let allowed = Exclusions {
+            firmware: false,
+            ..initial
+        };
+        assert_eq!(find(&both, &allowed), (Some("3.0.0.0".into()), None));
     }
 
     #[test]
@@ -377,7 +423,7 @@ mod tests {
         wu.source = Source::WindowsUpdate;
         let older = offer("Realtek", "1.5.0.0", "2025-01-01", SUBSYS);
 
-        let result = proposals(&[a, b], &[older, catalog, wu]);
+        let result = proposals(&[a, b], &[older, catalog, wu], &Exclusions::default());
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].offer.source, Source::WindowsUpdate);
         assert_eq!(result[0].sources, [Source::WindowsUpdate, Source::Catalog]);
@@ -390,7 +436,7 @@ mod tests {
         let d = device("Realtek", "1.0.0.0", "2020-01-01", CLASS);
         let general = offer("Realtek", "3.0.0.0", "2026-01-01", DEV);
         let specific = offer("Realtek", "2.0.0.0", "2025-01-01", SUBSYS);
-        let result = proposals(&[d], &[general, specific]);
+        let result = proposals(&[d], &[general, specific], &Exclusions::default());
         assert_eq!(result[0].offer.version.as_deref(), Some("2.0.0.0"));
     }
 }

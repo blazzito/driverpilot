@@ -1,9 +1,11 @@
 <script lang="ts">
-  import type { Device, DriverOffer, Source } from "./api";
+  import type { Device, DriverOffer, ExclusionReason, Source } from "./api";
+  import { exclusions, reasonText } from "./exclusions.svelte";
+  import { errorText } from "./errors";
   import Icon from "./Icon.svelte";
   import { formatDate, formatSize, tr } from "./prefs.svelte";
 
-  let { offer, sources, devices, matchedId }: { offer: DriverOffer; sources: Source[]; devices: Device[]; matchedId?: string } = $props();
+  let { offer, sources, devices, matchedId, excluded = null }: { offer: DriverOffer; sources: Source[]; devices: Device[]; matchedId?: string; excluded?: ExclusionReason | null } = $props();
   let open = $state(false);
   const id = $props.id();
 
@@ -41,6 +43,7 @@
           <span class="flex-none rounded-full bg-press px-2 py-px">{source === "catalog" ? "Catalog" : "Windows Update"}</span>
         {/each}
         {#if offer.optional}<span class="flex-none rounded-full bg-accent/20 px-2 py-px text-accent-text">{tr("Opcional", "Optional")}</span>{/if}
+        {#if excluded}<span class="flex-none rounded-full bg-press px-2 py-px">{reasonText(excluded)}</span>{/if}
         <span class="truncate">{offer.provider}</span>
       </span>
     </span>
@@ -55,11 +58,20 @@
   </button>
 
   {#if open}
-    <dl {id} class="grid grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-1 bg-surface-2 py-3 pr-4 pl-11 text-[13px] select-text">
-      {#each facts as [term, value] (term)}
-        <dt class="text-muted">{term}</dt>
-        <dd class="break-words">{value}</dd>
-      {/each}
-    </dl>
+    <div {id} class="bg-surface-2 py-3 pr-4 pl-11 text-[13px]">
+      <dl class="grid grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-1 select-text">
+        {#each facts as [term, value] (term)}
+          <dt class="text-muted">{term}</dt>
+          <dd class="break-words">{value}</dd>
+        {/each}
+      </dl>
+      {#if devices[0] && !excluded}
+        {@const device = devices[0]}
+        <button type="button" class="button mt-3" disabled={exclusions.saving} onclick={() => exclusions.addDevice(device)}>
+          <Icon name="block" size={14} />{tr("No actualizar este dispositivo", "Don't update this device")}
+        </button>
+        {#if exclusions.error}<p role="alert" class="mt-2 text-bad">{errorText(exclusions.error)}</p>{/if}
+      {/if}
+    </div>
   {/if}
 </li>

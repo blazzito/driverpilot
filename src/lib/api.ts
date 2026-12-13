@@ -84,6 +84,54 @@ export interface Proposal {
   matchedId: string;
   exact: boolean;
   deviceIds: string[];
+  /** Regla que la excluye, si la hay. */
+  excluded: ExclusionReason | null;
+}
+
+export type ExclusionReason = "nvidiaDisplay" | "nvidiaAudio" | "firmware" | "provider" | "device";
+
+export interface Exclusions {
+  nvidiaDisplay: boolean;
+  nvidiaAudio: boolean;
+  firmware: boolean;
+  providers: string[];
+  /** `id`: el Hardware ID más específico. */
+  devices: { id: string; name: string }[];
+}
+
+export interface RestorePoint {
+  sequence: number;
+  description: string;
+  /** UTC, `AAAA-MM-DDTHH:MM:SSZ` */
+  created: string | null;
+}
+
+export interface RestoreStatus {
+  elevated: boolean;
+  protection: "on" | "off" | "blockedByPolicy";
+  /** Del más reciente al más antiguo; `null` si no se pueden leer. */
+  points: RestorePoint[] | null;
+}
+
+export interface Backup {
+  id: string;
+  /** UTC, `AAAA-MM-DDTHH:MM:SSZ` */
+  created: string;
+  size: number;
+  drivers: {
+    infName: string;
+    originalInf: string;
+    provider: string | null;
+    version: string | null;
+    date: string | null;
+    devices: string[];
+  }[];
+  failed: string[];
+}
+
+export interface BackupProgress {
+  done: number;
+  total: number;
 }
 
 export interface WuStatus {
@@ -113,6 +161,17 @@ export const api = {
   compareDrivers: (offers: DriverOffer[]) => invoke<Proposal[]>("compare_drivers", { offers }),
   onCatalogProgress: (handler: (progress: CatalogProgress) => void): Promise<UnlistenFn> =>
     listen<CatalogProgress>("catalog-progress", (e) => handler(e.payload)),
+  getExclusions: () => invoke<Exclusions>("get_exclusions"),
+  setExclusions: (exclusions: Exclusions) => invoke<void>("set_exclusions", { exclusions }),
+  getRestoreStatus: () => invoke<RestoreStatus>("get_restore_status"),
+  createRestorePoint: (description: string) => invoke<RestorePoint>("create_restore_point", { description }),
+  openSystemProtection: () => invoke<void>("open_system_protection"),
+  estimateBackup: () => invoke<{ drivers: number; size: number }>("estimate_backup"),
+  createBackup: () => invoke<Backup>("create_backup"),
+  onBackupProgress: (handler: (progress: BackupProgress) => void): Promise<UnlistenFn> =>
+    listen<BackupProgress>("backup-progress", (e) => handler(e.payload)),
+  listBackups: () => invoke<Backup[]>("list_backups"),
+  deleteBackup: (id: string) => invoke<void>("delete_backup", { id }),
   setTheme: (theme: ThemeChoice) => invoke<void>("set_theme", { theme }),
   windowReady: () => invoke<void>("window_ready"),
   windowMinimize: () => invoke<void>("window_minimize"),
@@ -120,6 +179,8 @@ export const api = {
   windowIsMaximized: () => invoke<boolean>("window_is_maximized"),
   windowStartDrag: () => invoke<void>("window_start_drag"),
   windowClose: () => invoke<void>("window_close"),
+  /** Se intentó cerrar durante un cambio del sistema. */
+  onCloseBlocked: (handler: () => void): Promise<UnlistenFn> => listen("close-blocked", handler),
   onMaximized: (handler: (maximized: boolean) => void): Promise<UnlistenFn> =>
     listen<boolean>("window-maximized", (e) => handler(e.payload)),
 };

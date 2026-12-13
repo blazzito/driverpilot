@@ -48,10 +48,10 @@ export function tr(es: string, en: string): string {
   return prefs.language === "en" ? en : es;
 }
 
-/** Bytes en KB o MB. */
+/** Bytes en KB, MB o GB. */
 export function formatSize(bytes: number): string {
   const mb = bytes / 1_048_576;
-  const [value, unit] = mb >= 1 ? [mb, "megabyte"] : [bytes / 1024, "kilobyte"];
+  const [value, unit] = mb >= 1024 ? [mb / 1024, "gigabyte"] : mb >= 1 ? [mb, "megabyte"] : [bytes / 1024, "kilobyte"];
   return new Intl.NumberFormat(prefs.language, { style: "unit", unit, maximumFractionDigits: mb >= 1 ? 1 : 0 }).format(value);
 }
 
@@ -60,4 +60,9 @@ export function formatDate(iso: string): string {
   return new Intl.DateTimeFormat(prefs.language, { dateStyle: "medium", timeZone: "UTC" }).format(
     new Date(`${iso}T00:00:00Z`),
   );
+}
+
+/** Un instante en UTC, en la hora local. */
+export function formatDateTime(iso: string): string {
+  return new Intl.DateTimeFormat(prefs.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
 }
