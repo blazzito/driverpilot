@@ -1,7 +1,11 @@
-//! Estado de Windows Update. Por ahora solo lee: no cambia nada.
+//! Estado de Windows Update, y su activación temporal si el usuario la acepta.
 
 mod registry;
 mod scm;
+mod temporary;
+
+pub use temporary::recover;
+pub(crate) use temporary::{Enabled, enable as enable_temporarily};
 
 use crate::date;
 use crate::error::Result;

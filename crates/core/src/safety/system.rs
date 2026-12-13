@@ -1,5 +1,6 @@
 //! Permisos del proceso y programas de Windows que usa la app.
 
+use std::ffi::OsStr;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -60,26 +61,33 @@ pub fn open_system_protection() -> Result<()> {
         .map_err(|e| Error::io("abrir Protección del sistema", e))
 }
 
-/// Ejecuta `pnputil` sin ventana. Sus mensajes salen en el idioma de Windows:
-/// solo se interpreta el código de salida.
-pub fn pnputil(args: &[&std::ffi::OsStr]) -> Result<()> {
-    let output = system_program("pnputil.exe")?
+/// Ejecuta un programa de `System32` sin ventana y devuelve su código de
+/// salida. Sus mensajes salen en el idioma de Windows: no se interpretan.
+pub fn run(program: &str, args: &[&OsStr]) -> Result<i32> {
+    let output = system_program(program)?
         .args(args)
         .stdin(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW.0)
         .output()
-        .map_err(|e| Error::io("ejecutar pnputil", e))?;
-    if output.status.success() {
-        return Ok(());
-    }
+        .map_err(|e| Error::io("ejecutar una herramienta de Windows", e))?;
     let code = output.status.code().unwrap_or(-1);
-    tracing::error!(
-        code,
-        ?args,
-        "pnputil: {}",
-        String::from_utf8_lossy(&output.stdout).trim()
-    );
-    Err(Error::Pnputil(code))
+    if code != 0 {
+        tracing::error!(
+            program,
+            code,
+            ?args,
+            "{}",
+            String::from_utf8_lossy(&output.stdout).trim()
+        );
+    }
+    Ok(code)
+}
+
+pub fn pnputil(args: &[&OsStr]) -> Result<()> {
+    match run("pnputil.exe", args)? {
+        0 => Ok(()),
+        code => Err(Error::Pnputil(code)),
+    }
 }
 
 #[cfg(test)]

@@ -1,16 +1,22 @@
 <script lang="ts">
   // Comparación entre lo instalado y lo que ofrecen las dos fuentes. Solo
-  // informa: aún no se puede instalar.
+  // las recomendadas se pueden marcar.
   import type { CommandError, Device, DriverOffer } from "./api";
+  import { errorText } from "./errors";
   import Icon from "./Icon.svelte";
+  import { install } from "./install.svelte";
+  import InstallConfirm from "./InstallConfirm.svelte";
   import { tr } from "./prefs.svelte";
+  import { safety } from "./safety.svelte";
   import { scan } from "./scan.svelte";
   import UpdateRow from "./UpdateRow.svelte";
 
   const byId = $derived(new Map((scan.devices ?? []).map((d) => [d.instanceId, d])));
   const devicesOf = (ids: string[]): Device[] => ids.map((id) => byId.get(id)).filter((d): d is Device => d !== undefined);
 
-  const recommended = $derived(scan.proposals.filter((p) => p.verdict === "recommended" && p.excluded === null));
+  const recommended = $derived(install.offered);
+  const count = $derived(install.chosen.length);
+  let confirming = $state(false);
   const older = $derived(scan.proposals.filter((p) => p.verdict === "olderMoreSpecific" && p.excluded === null));
   const excluded = $derived(scan.proposals.filter((p) => p.excluded !== null));
 
@@ -29,34 +35,13 @@
   );
   const pauseMinutes = $derived(Math.ceil((scan.catalogProgress?.pauseLeft ?? 0) / 60));
   const started = $derived(scan.searching || scan.wuResult !== null || scan.catalogResult !== null || scan.wuError !== null || scan.catalogError !== null);
-
-  function failure(error: CommandError): string {
-    switch (error.code) {
-      case "offline":
-        return tr("Sin conexión con Windows Update. Revisa tu internet y vuelve a escanear.", "Can't reach Windows Update. Check your internet connection and scan again.");
-      case "wuDisabled":
-        return tr("Windows Update se deshabilitó antes de terminar la búsqueda.", "Windows Update was disabled before the search finished.");
-      case "wuStatus":
-        return tr("No se pudo leer el estado de Windows Update, así que no buscamos ahí.", "Could not read the Windows Update status, so we didn't search there.");
-      case "wuSearch":
-        return tr("Windows Update no pudo completar la búsqueda.", "Windows Update could not complete the search.");
-      case "catalogNetwork":
-        return tr("Sin conexión con el Catalog de Microsoft. Revisa tu internet y vuelve a escanear.", "Can't reach the Microsoft Catalog. Check your internet connection and scan again.");
-      case "catalogBusy":
-        return tr("El Catalog de Microsoft limita las búsquedas y pidió esperar. Vuelve a escanear en unos minutos.", "The Microsoft Catalog limits searches and asked us to wait. Scan again in a few minutes.");
-      case "catalogFormat":
-        return tr("El Catalog de Microsoft respondió algo que no reconocemos. Puede que Microsoft haya cambiado la página.", "The Microsoft Catalog returned something we don't recognize. Microsoft may have changed the page.");
-      default:
-        return tr("La búsqueda falló.", "The search failed.");
-    }
-  }
 </script>
 
 {#snippet notice(error: CommandError)}
   <div class="flex gap-2.5 border-t border-line px-4 py-3 text-[13px]">
     <span class="text-warn"><Icon name="warning" /></span>
     <div>
-      <p>{failure(error)}</p>
+      <p>{errorText(error)}</p>
       <p class="text-xs break-all text-muted select-text">{error.detail}</p>
     </div>
   </div>
@@ -71,6 +56,21 @@
     <h2 class="flex items-center gap-2.5 px-4 py-3 text-[13px] font-bold">
       <span class="text-ok"><Icon name="download" size={18} /></span>{tr("Actualizaciones disponibles", "Available updates")}
       <span class="font-normal text-muted tabular-nums">{recommended.length}</span>
+      {#if recommended.length > 0}
+        <label class="ml-auto flex items-center gap-2 font-normal">
+          <input
+            type="checkbox"
+            class="size-4 accent-(--accent)"
+            checked={count === recommended.length}
+            indeterminate={count > 0 && count < recommended.length}
+            disabled={install.running}
+            onchange={(e) => install.toggleAll(e.currentTarget.checked)}
+          />{tr("Todas", "All")}
+        </label>
+        <button type="button" class="button primary" disabled={count === 0 || install.running || scan.running || safety.busy !== null} onclick={() => (confirming = true)}>
+          {scan.running ? tr("Espera a que termine la búsqueda", "Wait for the search to finish") : count === 0 ? tr("Actualizar", "Update") : tr(`Actualizar (${count})`, `Update (${count})`)}
+        </button>
+      {/if}
     </h2>
 
     {#if scan.searching}
@@ -118,7 +118,7 @@
     {#if recommended.length > 0}
       <ul>
         {#each recommended as p (p.offer.updateId + p.deviceIds[0])}
-          <UpdateRow offer={p.offer} sources={p.sources} matchedId={p.matchedId} devices={devicesOf(p.deviceIds)} />
+          <UpdateRow offer={p.offer} sources={p.sources} matchedId={p.matchedId} devices={devicesOf(p.deviceIds)} selectable />
         {/each}
       </ul>
     {:else if !scan.searching && (scan.wuResult || scan.catalogResult)}
@@ -145,6 +145,11 @@
           `En ${scan.catalogResult.truncated} dispositivos el Catalog tiene más resultados de los que revisamos: podría haber algo más.`,
           `For ${scan.catalogResult.truncated} devices the Catalog has more results than we check: there could be more.`,
         )}
+      </p>
+    {/if}
+    {#if scan.wuResult?.serviceLeftOn}
+      <p class="border-t border-line px-4 py-3 text-[13px] text-bad">
+        {errorText({ code: "wuServiceRestore", detail: "" })}
       </p>
     {/if}
     {#if scan.wuResult?.partial}
@@ -182,6 +187,8 @@
     {/if}
   </section>
 {/if}
+
+{#if confirming}<InstallConfirm onclose={() => (confirming = false)} />{/if}
 
 <style>
   .card {

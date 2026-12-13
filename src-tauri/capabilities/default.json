@@ -18,6 +18,8 @@
     "allow-create-backup",
     "allow-list-backups",
     "allow-delete-backup",
+    "allow-install-drivers",
+    "allow-cancel-install",
     "allow-get-exclusions",
     "allow-set-exclusions",
     "allow-set-theme",

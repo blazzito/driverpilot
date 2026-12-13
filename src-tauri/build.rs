@@ -25,6 +25,8 @@ fn main() {
         "create_backup",
         "list_backups",
         "delete_backup",
+        "install_drivers",
+        "cancel_install",
         "get_exclusions",
         "set_exclusions",
         "set_theme",

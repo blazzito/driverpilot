@@ -52,6 +52,40 @@ pub enum Error {
         action: &'static str,
         source: std::io::Error,
     },
+    #[error("La operación se interrumpió")]
+    Interrupted,
+    #[error("Se rechazó la descarga: {0}")]
+    DownloadRejected(String),
+    #[error("La firma digital no es válida: {0}")]
+    Signature(String),
+    #[error("No se pudo extraer el paquete (código {0})")]
+    Extract(i32),
+    #[error("El paquete no tiene un driver para este dispositivo")]
+    NoMatchingInf,
+    #[error("Ya no mejora el driver de ningún dispositivo conectado")]
+    NotApplicable,
+    #[error("El mismo driver llegaría a un dispositivo excluido")]
+    SharedWithExcluded,
+    #[error("El mismo driver también cambiaría «{0}», que no está marcado o no lo necesita")]
+    AffectsOthers(String),
+    #[error("Cancelado")]
+    Cancelled,
+    #[error("Windows no pudo instalar el driver: {0}")]
+    Install(#[source] windows::core::Error),
+    #[error("Windows dejó el driver que había")]
+    NotApplied,
+    #[error("Windows Update no pudo instalar el driver: {0}")]
+    WuInstall(#[source] windows::core::Error),
+    #[error("Windows Update terminó la instalación con el resultado {0}")]
+    WuInstallResult(i32),
+    #[error("Windows Update está instalando otra cosa")]
+    WuBusy,
+    #[error("Hay que aceptar antes una licencia en Windows Update")]
+    WuLicense,
+    #[error("No se pudo activar Windows Update: {0}")]
+    WuService(#[source] windows::core::Error),
+    #[error("El servicio {0} no se pudo volver a deshabilitar")]
+    WuServiceRestore(String),
     #[error("Windows devolvió un error: {0}")]
     Windows(#[source] windows::core::Error),
 }
@@ -72,7 +106,21 @@ impl Error {
             Self::WuSearch(e) if is_offline(e.code()) => "offline",
             Self::WuSearch(e) if e.code() == SERVICE_DISABLED => "wuDisabled",
             Self::WuSearch(_) | Self::WuSearchResult(_) | Self::WuThread => "wuSearch",
-            Self::WindowsBuild | Self::Windows(_) => "internal",
+            Self::WindowsBuild | Self::Windows(_) | Self::Interrupted => "internal",
+            Self::DownloadRejected(_) => "downloadRejected",
+            Self::Signature(_) => "signature",
+            Self::Extract(_) => "extract",
+            Self::NoMatchingInf => "noMatchingInf",
+            Self::NotApplicable => "notApplicable",
+            Self::SharedWithExcluded => "sharedWithExcluded",
+            Self::AffectsOthers(_) => "affectsOthers",
+            Self::Cancelled => "cancelled",
+            Self::Install(_) | Self::WuInstall(_) | Self::WuInstallResult(_) => "install",
+            Self::NotApplied => "notApplied",
+            Self::WuBusy => "wuBusy",
+            Self::WuLicense => "wuLicense",
+            Self::WuService(_) => "wuService",
+            Self::WuServiceRestore(_) => "wuServiceRestore",
             Self::CatalogNetwork(_) => "catalogNetwork",
             Self::CatalogBusy => "catalogBusy",
             Self::CatalogFormat => "catalogFormat",

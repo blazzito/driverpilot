@@ -46,6 +46,12 @@ pub fn filetime_date(bytes: &[u8]) -> Option<String> {
     Some(date::iso_from_days(days))
 }
 
+/// Texto UTF-16 en un campo de longitud fija, hasta el primer cero.
+pub fn fixed_text(units: &[u16]) -> String {
+    let end = units.iter().position(|u| *u == 0).unwrap_or(units.len());
+    String::from_utf16_lossy(units.get(..end).unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

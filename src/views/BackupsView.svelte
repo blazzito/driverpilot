@@ -4,6 +4,7 @@
   import Confirm from "../lib/Confirm.svelte";
   import { errorText } from "../lib/errors";
   import Icon from "../lib/Icon.svelte";
+  import { install } from "../lib/install.svelte";
   import { formatDate, formatDateTime, formatSize, tr } from "../lib/prefs.svelte";
   import { safety } from "../lib/safety.svelte";
 
@@ -21,7 +22,7 @@
 
   const status = $derived(safety.restore);
   const elevated = $derived(status?.elevated ?? false);
-  const busy = $derived(safety.busy !== null || estimating);
+  const busy = $derived(safety.busy !== null || install.running || estimating);
   const lastPoint = $derived(status?.points?.[0] ?? null);
 
   async function askBackup(): Promise<void> {

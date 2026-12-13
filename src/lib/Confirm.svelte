@@ -7,6 +7,7 @@
     title,
     action,
     danger = false,
+    disabled = false,
     onconfirm,
     onclose,
     children,
@@ -14,6 +15,7 @@
     title: string;
     action: string;
     danger?: boolean;
+    disabled?: boolean;
     onconfirm: () => void;
     onclose: () => void;
     children: Snippet;
@@ -33,6 +35,6 @@
   <div class="mt-2 text-[13px] text-muted">{@render children()}</div>
   <form method="dialog" class="mt-5 flex justify-end gap-2">
     <button class="button">{tr("Cancelar", "Cancel")}</button>
-    <button class={["button", danger ? "danger" : "primary"]} onclick={onconfirm}>{action}</button>
+    <button class={["button", danger ? "danger" : "primary"]} {disabled} onclick={onconfirm}>{action}</button>
   </form>
 </dialog>

@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { api } from "./lib/api";
   import Icon from "./lib/Icon.svelte";
+  import { install } from "./lib/install.svelte";
+  import { scan } from "./lib/scan.svelte";
   import type { IconName } from "./lib/icons";
   import { tr } from "./lib/prefs.svelte";
   import TitleBar from "./lib/TitleBar.svelte";
@@ -24,7 +26,7 @@
   onMount(() => {
     void api.windowReady();
     // Lleva a donde se ve qué se está haciendo.
-    void api.onCloseBlocked(() => (tab = "history"));
+    void api.onCloseBlocked(() => (tab = install.running || scan.running ? "scan" : "history"));
   });
 </script>
 

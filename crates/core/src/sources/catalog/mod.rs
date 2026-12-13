@@ -1,7 +1,8 @@
 //! Drivers del Microsoft Update Catalog. No depende del servicio de Windows
-//! Update. Por ahora solo busca: no descarga ni instala.
+//! Update. Busca y descarga; de instalar se ocupa `installer`.
 
 mod client;
+mod download;
 mod ids;
 mod parser;
 mod products;
@@ -12,6 +13,7 @@ use std::time::Duration;
 use futures_util::{StreamExt, stream};
 
 pub use client::Client;
+pub(crate) use download::is_update_id;
 use ids::Plan;
 use parser::{Details, Page, Row};
 

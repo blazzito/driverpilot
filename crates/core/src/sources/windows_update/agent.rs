@@ -53,7 +53,11 @@ fn run() -> Result<WuSearchResult> {
                 }
             }
         }
-        Ok(WuSearchResult { offers, partial })
+        Ok(WuSearchResult {
+            offers,
+            partial,
+            service_left_on: false,
+        })
     }
 }
 

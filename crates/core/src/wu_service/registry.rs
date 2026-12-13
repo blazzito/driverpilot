@@ -19,6 +19,14 @@ pub fn windows_build() -> Result<u32> {
         .ok_or(Error::WindowsBuild)
 }
 
+/// Una directiva impide usar Windows Update.
+pub fn is_blocked() -> bool {
+    LOCAL_MACHINE
+        .open(POLICY)
+        .and_then(|key| key.get_u32("DisableWindowsUpdateAccess"))
+        == Ok(1)
+}
+
 /// Que falte una clave o un valor es lo normal: significa "sin configurar".
 pub fn read(start_type: StartType, running: bool) -> Raw {
     let open = |path: &str| LOCAL_MACHINE.open(path).ok();

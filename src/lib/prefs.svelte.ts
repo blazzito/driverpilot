@@ -12,6 +12,8 @@ function stored<T extends string>(key: string, allowed: readonly T[], fallback: 
 class Prefs {
   theme = $state<ThemeChoice>(stored("theme", ["system", "light", "dark"], "system"));
   language = $state<Language>(stored("language", ["es", "en"], "es"));
+  /** Crear un punto de restauración antes de actualizar. */
+  restorePoint = $state(stored("restorePoint", ["yes", "no"], "yes") === "yes");
 }
 
 export const prefs = new Prefs();
@@ -35,6 +37,11 @@ export function setLanguage(language: Language): void {
   prefs.language = language;
   localStorage.setItem("language", language);
   document.documentElement.lang = language;
+}
+
+export function setRestorePoint(on: boolean): void {
+  prefs.restorePoint = on;
+  localStorage.setItem("restorePoint", on ? "yes" : "no");
 }
 
 export function initPrefs(): void {

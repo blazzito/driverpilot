@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use driverpilot_core::installer::watch;
 use driverpilot_core::model::{
     CatalogResult, Device, DriverOffer, Proposal, WuSearchResult, WuStatus,
 };
@@ -12,12 +13,13 @@ use driverpilot_core::safety::backup::{self, Backup, Estimate};
 use driverpilot_core::safety::exclusions::{self, Exclusions};
 use driverpilot_core::safety::restore::{self, RestorePoint, RestoreStatus};
 use driverpilot_core::sources::{catalog, windows_update};
-use driverpilot_core::{Error, devices, matching, wu_service};
+use driverpilot_core::{Error, devices, installer, matching, wu_service};
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, State, WebviewWindow};
 
 const CATALOG_PROGRESS: &str = "catalog-progress";
 const BACKUP_PROGRESS: &str = "backup-progress";
+const INSTALL_PROGRESS: &str = "install-progress";
 
 /// Lo que se conserva entre comandos.
 pub struct AppState {
@@ -25,6 +27,8 @@ pub struct AppState {
     devices: Mutex<Arc<Vec<Device>>>,
     catalog: catalog::Client,
     exclusions: Mutex<Exclusions>,
+    /// `true` si se pidió cancelar la actualización en curso.
+    cancel_install: watch::Sender<bool>,
 }
 
 impl AppState {
@@ -34,6 +38,7 @@ impl AppState {
             devices: Mutex::default(),
             catalog: catalog::Client::new(memory)?,
             exclusions: Mutex::new(load_exclusions()),
+            cancel_install: watch::Sender::new(false),
         })
     }
 
@@ -112,9 +117,13 @@ pub async fn get_wu_status() -> Result<WuStatus, CommandError> {
     blocking("get_wu_status", wu_service::status).await
 }
 
+/// `enable_service`: el usuario aceptó activar Windows Update mientras busca.
 #[tauri::command]
-pub async fn search_windows_update() -> Result<WuSearchResult, CommandError> {
-    blocking("search_windows_update", windows_update::search).await
+pub async fn search_windows_update(enable_service: bool) -> Result<WuSearchResult, CommandError> {
+    blocking("search_windows_update", move || {
+        windows_update::search(enable_service)
+    })
+    .await
 }
 
 #[derive(Clone, Serialize)]
@@ -154,6 +163,35 @@ pub async fn search_catalog(
 #[tauri::command]
 pub fn compare_drivers(state: State<'_, AppState>, offers: Vec<DriverOffer>) -> Vec<Proposal> {
     matching::proposals(&state.devices(), &offers, &state.exclusions())
+}
+
+/// Instala solo lo que se le pasa, después de comprobarlo todo de nuevo. Avisa
+/// con `install-progress`.
+#[tauri::command]
+pub async fn install_drivers(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    items: Vec<installer::Item>,
+    options: installer::Options,
+) -> Result<installer::Report, CommandError> {
+    let exclusions = state.exclusions().clone();
+    let progress = move |p| {
+        let _ = window.emit(INSTALL_PROGRESS, p);
+    };
+    state.cancel_install.send_replace(false);
+    let cancel = state.cancel_install.subscribe();
+    installer::run(&state.catalog, items, options, exclusions, cancel, progress)
+        .await
+        .map_err(|e| {
+            tracing::error!("install_drivers: {e}");
+            e.into()
+        })
+}
+
+/// Solo tiene efecto mientras se descarga y se comprueba.
+#[tauri::command]
+pub fn cancel_install(state: State<'_, AppState>) {
+    state.cancel_install.send_replace(true);
 }
 
 #[tauri::command]

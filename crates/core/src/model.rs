@@ -90,6 +90,8 @@ pub struct WuSearchResult {
     pub offers: Vec<DriverOffer>,
     /// Windows Update avisó de errores: puede faltar alguno.
     pub partial: bool,
+    /// Se activó para buscar y no se pudo volver a deshabilitar.
+    pub service_left_on: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

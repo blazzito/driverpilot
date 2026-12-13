@@ -2,10 +2,12 @@
 //! `cargo run -p driverpilot-core --example probe -- <opción>`
 //!
 //! Solo leen: `devices`, `wu-status`, `wu-search`, `catalog [memoria.json]`,
-//! `restore-status`, `backup-estimate`, `backups`.
+//! `check <carpeta> [memoria.json]` (descarga y comprueba), `restore-status`, `backup-estimate`, `backups`.
 //! Cambian el sistema y piden administrador: `restore-create`, `backup-create`,
 //! `backup-delete <id>`.
 
+use driverpilot_core::installer::{self, Item};
+use driverpilot_core::model::Verdict;
 use driverpilot_core::safety::{backup, exclusions::Exclusions, restore};
 use driverpilot_core::sources::{catalog, windows_update};
 use driverpilot_core::{devices, matching, wu_service};
@@ -24,7 +26,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let json = match std::env::args().nth(1).as_deref() {
         None | Some("devices") => serde_json::to_string_pretty(&devices::list_present()?)?,
         Some("wu-status") => serde_json::to_string_pretty(&wu_service::status()?)?,
-        Some("wu-search") => serde_json::to_string_pretty(&windows_update::search()?)?,
+        Some("wu-search") => serde_json::to_string_pretty(&windows_update::search(false)?)?,
         Some("catalog") => {
             let devices = devices::list_present()?;
             let client = catalog::Client::new(std::env::args().nth(2).map(Into::into))?;
@@ -32,6 +34,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let result = catalog::search(&client, &devices, progress).await?;
             let proposals = matching::proposals(&devices, &result.offers, &Exclusions::default());
             serde_json::to_string_pretty(&(result, proposals))?
+        }
+        Some("check") => {
+            let dir = std::env::args().nth(2).ok_or("falta la carpeta")?;
+            let present = devices::list_present()?;
+            let client = catalog::Client::new(std::env::args().nth(3).map(Into::into))?;
+            let found = catalog::search(&client, &present, |_| {}).await?;
+            let items = matching::proposals(&present, &found.offers, &Exclusions::default())
+                .into_iter()
+                .filter(|p| p.verdict == Verdict::Recommended && p.excluded.is_none())
+                .map(|p| Item {
+                    offer: p.offer,
+                    device_ids: p.device_ids,
+                })
+                .collect();
+            let lines: Vec<_> = installer::check(&client, items, dir.as_ref())
+                .await?
+                .into_iter()
+                .map(|(title, result)| format!("{title}: {result:#?}"))
+                .collect();
+            lines.join("\n")
         }
         Some("restore-status") => serde_json::to_string_pretty(&restore::status())?,
         Some("restore-create") => {

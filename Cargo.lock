@@ -849,11 +849,13 @@ dependencies = [
 name = "driverpilot-core"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "futures-util",
  "reqwest",
  "scraper",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror 2.0.21",
  "tokio",
  "tracing",

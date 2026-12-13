@@ -9,11 +9,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64 = "0.23"
 futures-util = "0.3"
 reqwest.workspace = true
 scraper = "0.29"
 serde.workspace = true
 serde_json.workspace = true
+sha2 = "0.11"
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
@@ -23,6 +25,8 @@ windows = { version = "0.62", features = [
     "Win32_Devices_Properties",                  # DEVPKEY_*
     "Win32_Foundation",
     "Win32_Security_Authorization",              # carpeta solo para administradores
+    "Win32_Security_Cryptography",               # lo pide WinTrust
+    "Win32_Security_WinTrust",                   # WinVerifyTrust
     "Win32_Storage_FileSystem",                  # CreateDirectoryW con permisos
     "Win32_System_Com",                          # CoInitializeEx, CoCreateInstance
     "Win32_System_Com_StructuredStorage",        # textos de un VARIANT

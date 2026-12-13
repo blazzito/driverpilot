@@ -1,7 +1,7 @@
 //! Dispositivos PnP presentes y el driver que usa cada uno.
 
 mod classify;
-mod decode;
+pub(crate) mod decode;
 mod win32;
 
 use crate::error::Result;

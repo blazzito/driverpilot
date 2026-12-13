@@ -4,8 +4,8 @@
 pub mod backup;
 pub mod exclusions;
 pub mod restore;
-mod store;
-mod system;
+pub(crate) mod store;
+pub(crate) mod system;
 
 use std::fs::{File, OpenOptions};
 use std::os::windows::fs::OpenOptionsExt;
@@ -26,9 +26,9 @@ pub fn in_progress() -> bool {
 }
 
 /// Turno para cambiar el sistema, uno a la vez en todo el PC.
-struct Turn {
+pub(crate) struct Turn {
     /// La carpeta protegida.
-    root: PathBuf,
+    pub(crate) root: PathBuf,
     /// Abierto sin compartir: Windows rechaza a cualquier otro, también de otro
     /// usuario, y lo suelta solo si la app se cierra de golpe.
     _lock: File,
@@ -41,7 +41,7 @@ impl Drop for Turn {
 }
 
 /// Comprueba los permisos y reserva el turno hasta que se suelta.
-fn begin() -> Result<Turn> {
+pub(crate) fn begin() -> Result<Turn> {
     if !is_elevated() {
         return Err(Error::NeedsAdmin);
     }

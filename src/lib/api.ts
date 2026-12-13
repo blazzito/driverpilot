@@ -60,6 +60,8 @@ export interface DriverOffer {
 export interface WuSearchResult {
   offers: DriverOffer[];
   partial: boolean;
+  /** Se activó para buscar y no se pudo volver a deshabilitar. */
+  serviceLeftOn: boolean;
 }
 
 export interface CatalogResult {
@@ -97,6 +99,35 @@ export interface Exclusions {
   providers: string[];
   /** `id`: el Hardware ID más específico. */
   devices: { id: string; name: string }[];
+}
+
+export interface InstallProgress {
+  stage: "downloading" | "verifying" | "restorePoint" | "backup" | "installing";
+  /** `null` si es de todas. */
+  updateId: string | null;
+  done: number;
+  total: number | null;
+}
+
+export interface InstallReport {
+  items: {
+    updateId: string;
+    /** `null` si se instaló. */
+    error: CommandError | null;
+    reboot: boolean;
+    /** Aviso nuevo del dispositivo (código CM_PROB_*). */
+    problem: number | null;
+  }[];
+  restorePoint: number | null;
+  backupId: string | null;
+  reboot: boolean;
+  serviceError: CommandError | null;
+}
+
+export interface InstallOptions {
+  restorePoint: boolean;
+  restorePointName: string;
+  enableWindowsUpdate: boolean;
 }
 
 export interface RestorePoint {
@@ -156,11 +187,16 @@ export type ThemeChoice = "system" | "light" | "dark";
 export const api = {
   listDevices: () => invoke<Device[]>("list_devices"),
   getWuStatus: () => invoke<WuStatus>("get_wu_status"),
-  searchWindowsUpdate: () => invoke<WuSearchResult>("search_windows_update"),
+  searchWindowsUpdate: (enableService: boolean) => invoke<WuSearchResult>("search_windows_update", { enableService }),
   searchCatalog: () => invoke<CatalogResult>("search_catalog"),
   compareDrivers: (offers: DriverOffer[]) => invoke<Proposal[]>("compare_drivers", { offers }),
   onCatalogProgress: (handler: (progress: CatalogProgress) => void): Promise<UnlistenFn> =>
     listen<CatalogProgress>("catalog-progress", (e) => handler(e.payload)),
+  installDrivers: (items: { offer: DriverOffer; deviceIds: string[] }[], options: InstallOptions) =>
+    invoke<InstallReport>("install_drivers", { items, options }),
+  cancelInstall: () => invoke<void>("cancel_install"),
+  onInstallProgress: (handler: (progress: InstallProgress) => void): Promise<UnlistenFn> =>
+    listen<InstallProgress>("install-progress", (e) => handler(e.payload)),
   getExclusions: () => invoke<Exclusions>("get_exclusions"),
   setExclusions: (exclusions: Exclusions) => invoke<void>("set_exclusions", { exclusions }),
   getRestoreStatus: () => invoke<RestoreStatus>("get_restore_status"),

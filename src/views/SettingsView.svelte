@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { prefs, setLanguage, setTheme, tr } from "../lib/prefs.svelte";
+  import { prefs, setLanguage, setRestorePoint, setTheme, tr } from "../lib/prefs.svelte";
   import Segmented from "../lib/Segmented.svelte";
 
   const themes = $derived([
@@ -22,4 +22,11 @@
     <span class="font-medium">{tr("Idioma", "Language")}</span>
     <Segmented label={tr("Idioma", "Language")} options={languages} value={prefs.language} onchange={setLanguage} />
   </div>
+  <label class="flex items-center justify-between gap-4 border-t border-line p-4">
+    <span>
+      <span class="block font-medium">{tr("Punto de restauración antes de actualizar", "Restore point before updating")}</span>
+      <span class="block text-[13px] text-muted">{tr("Se puede cambiar en cada actualización.", "You can change this for each update.")}</span>
+    </span>
+    <input type="checkbox" class="size-4 flex-none accent-(--accent)" checked={prefs.restorePoint} onchange={(e) => setRestorePoint(e.currentTarget.checked)} />
+  </label>
 </div>

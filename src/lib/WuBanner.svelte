@@ -4,7 +4,7 @@
   import Icon from "./Icon.svelte";
   import { formatDate, tr } from "./prefs.svelte";
 
-  let { status }: { status: WuStatus } = $props();
+  let { status, allowed = false, onenable }: { status: WuStatus; allowed?: boolean; onenable?: () => void } = $props();
 
   const view = $derived.by(() => {
     if (status.state === "disabled") {
@@ -15,7 +15,9 @@
         title: tr("Windows Update está deshabilitado", "Windows Update is disabled"),
         text: status.blockedByPolicy
           ? tr("Lo bloquea una directiva de este PC, que no cambiaremos. Buscaremos solo en el Catalog de Microsoft.", "A policy on this PC blocks it, and we won't change it. We'll search only the Microsoft Catalog.")
-          : tr("Seguirá deshabilitado: la app no lo activa. Buscaremos solo en el Catalog de Microsoft, que no lo necesita.", "It will stay disabled: the app doesn't turn it on. We'll search only the Microsoft Catalog, which doesn't need it."),
+          : allowed
+            ? tr("Lo activaremos solo mientras haga falta y quedará deshabilitado otra vez.", "We'll turn it on only while needed, and it will be disabled again.")
+            : tr("Buscaremos solo en el Catalog de Microsoft, que no lo necesita.", "We'll search only the Microsoft Catalog, which doesn't need it."),
       };
     }
     if (status.state === "paused") {
@@ -33,14 +35,14 @@
       icon: "check" as const,
       iconTone: "text-ok",
       title: tr("Windows Update está activo", "Windows Update is active"),
-      text: tr("Buscamos drivers ahí y en el Catalog de Microsoft, sin instalar nada.", "We search for drivers there and in the Microsoft Catalog, without installing anything."),
+      text: tr("Buscamos drivers ahí y en el Catalog de Microsoft. Solo se instala lo que marques.", "We search for drivers there and in the Microsoft Catalog. Only what you select gets installed."),
     };
   });
 </script>
 
 <div class="flex gap-3 rounded-lg border p-3 px-4 text-left {view.tone}">
   <span class="mt-0.5 {view.iconTone}"><Icon name={view.icon} size={18} /></span>
-  <div class="text-[13px]">
+  <div class="min-w-0 flex-1 text-[13px]">
     <p class="font-semibold">{view.title}</p>
     <p class="text-muted">{view.text}</p>
     {#if status.driversExcluded}
@@ -55,4 +57,7 @@
       </p>
     {/if}
   </div>
+  {#if status.state === "disabled" && !status.blockedByPolicy && !allowed && onenable}
+    <button type="button" class="button self-center" onclick={onenable}>{tr("Buscar también ahí", "Search there too")}</button>
+  {/if}
 </div>

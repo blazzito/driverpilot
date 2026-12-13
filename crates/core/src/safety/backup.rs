@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use windows::Win32::Devices::DeviceAndDriverInstallation::SetupGetInfDriverStoreLocationW;
 use windows::core::{HSTRING, PCWSTR};
 
-use super::{begin, store, system};
+use super::{Turn, begin, store, system};
 use crate::date;
 use crate::error::{Error, Result};
 use crate::model::Device;
@@ -137,11 +137,19 @@ fn folder_size(dir: &Path) -> u64 {
 /// Si alguno falla, sigue con los demás y lo anota en `failed`; si fallan
 /// todos, es un error.
 pub fn create(devices: &[Device], progress: impl Fn(usize, usize)) -> Result<Backup> {
+    create_in(&begin()?, devices, progress)
+}
+
+/// Con el turno ya reservado.
+pub(crate) fn create_in(
+    turn: &Turn,
+    devices: &[Device],
+    progress: impl Fn(usize, usize),
+) -> Result<Backup> {
     let drivers = in_use(devices);
     if drivers.is_empty() {
         return Err(Error::NothingToBackUp);
     }
-    let turn = begin()?;
     let root = turn.root.join("backups");
     clean(&root);
     let created = date::now_utc();

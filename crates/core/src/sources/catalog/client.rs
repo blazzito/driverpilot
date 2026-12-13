@@ -6,14 +6,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use reqwest::header::{ACCEPT_LANGUAGE, HeaderMap, HeaderValue};
-use reqwest::{StatusCode, Url, redirect};
+use reqwest::{RequestBuilder, StatusCode, Url, redirect};
 use tokio::sync::{OnceCell, Semaphore};
 use tokio::time::Instant;
 
+use super::download;
 use super::parser::{self, Details, Page};
 use crate::error::{Error, Result};
 
-const HOST: &str = "https://www.catalog.update.microsoft.com";
+pub(super) const HOST: &str = "https://www.catalog.update.microsoft.com";
 const CONCURRENT: usize = 4;
 const ATTEMPTS: u32 = 3;
 /// Las páginas normales rondan los 150 KB.
@@ -52,6 +53,7 @@ impl Client {
             // Las redirecciones llevan a páginas de error: nunca seguirlas.
             .redirect(redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(40))
             .timeout(Duration::from_secs(40))
             .build()
             .map_err(network)?;
@@ -174,23 +176,48 @@ impl Client {
             .await
             .map_err(|e| Error::CatalogNetwork(e.to_string()))?;
         tracing::debug!(url = %url, "petición");
-        let mut response = self.http.get(url).send().await.map_err(network)?;
-        match response.status() {
-            StatusCode::OK => {}
-            StatusCode::TOO_MANY_REQUESTS => return Err(Error::CatalogBusy),
-            // Así responde cuando no encuentra la ficha o falla por dentro.
-            s if s.is_redirection() => return Err(Error::CatalogFormat),
-            s => return Err(Error::CatalogNetwork(s.to_string())),
-        }
-        let mut body = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(network)? {
-            body.extend_from_slice(&chunk);
-            if body.len() > MAX_BYTES {
-                return Err(Error::CatalogFormat);
-            }
-        }
-        Ok(String::from_utf8_lossy(&body).into_owned())
+        body(self.http.get(url)).await
     }
+
+    /// Descarga los paquetes de una ficha en `root/<update_id>/` y comprueba su
+    /// contenido. `progress` recibe los bytes que van y el total.
+    pub async fn download(
+        &self,
+        update_id: &str,
+        root: &Path,
+        progress: &(dyn Fn(u64, Option<u64>) + Sync),
+    ) -> Result<Vec<PathBuf>> {
+        let packages = download::packages(&self.http, update_id).await?;
+        let dir = root.join(update_id);
+        std::fs::create_dir_all(&dir).map_err(|e| Error::io("guardar la descarga", e))?;
+        let mut files = Vec::new();
+        for (index, package) in packages.iter().enumerate() {
+            let name = format!("{index}.cab");
+            files.push(download::fetch(&self.http, package, &dir, &name, progress).await?);
+        }
+        tracing::info!(update_id, archivos = files.len(), "descarga comprobada");
+        Ok(files)
+    }
+}
+
+/// Envía la petición y devuelve la página.
+pub(super) async fn body(request: RequestBuilder) -> Result<String> {
+    let mut response = request.send().await.map_err(network)?;
+    match response.status() {
+        StatusCode::OK => {}
+        StatusCode::TOO_MANY_REQUESTS => return Err(Error::CatalogBusy),
+        // Así responde cuando no encuentra la ficha o falla por dentro.
+        s if s.is_redirection() => return Err(Error::CatalogFormat),
+        s => return Err(Error::CatalogNetwork(s.to_string())),
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(network)? {
+        body.extend_from_slice(&chunk);
+        if body.len() > MAX_BYTES {
+            return Err(Error::CatalogFormat);
+        }
+    }
+    Ok(String::from_utf8_lossy(&body).into_owned())
 }
 
 fn url(path: &str, key: &str, value: &str) -> Result<Url> {
@@ -198,7 +225,7 @@ fn url(path: &str, key: &str, value: &str) -> Result<Url> {
         .map_err(|e| Error::CatalogNetwork(e.to_string()))
 }
 
-fn network(error: reqwest::Error) -> Error {
+pub(super) fn network(error: reqwest::Error) -> Error {
     let error = error.without_url();
     let cause = std::error::Error::source(&error)
         .map(|s| format!(": {s}"))

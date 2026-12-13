@@ -27,6 +27,10 @@ class Scan {
 
   proposals = $state.raw<Proposal[]>([]);
 
+  /** El usuario aceptó activar Windows Update mientras haga falta. No se
+   *  recuerda: se pregunta en cada sesión. */
+  allowService = $state(false);
+
   listing = $state(false);
   searchingWu = $state(false);
   searchingCatalog = $state(false);
@@ -65,11 +69,31 @@ class Scan {
     await Promise.all([this.#searchWindowsUpdate(), this.#searchCatalog()]);
   }
 
+  /** Tras aceptar que se active: busca ahora si ya hay un escaneo. */
+  async enableWindowsUpdate(): Promise<void> {
+    this.allowService = true;
+    if (this.devices === null || this.searchingWu || this.listing) return;
+    this.wuError = null;
+    await this.#searchWindowsUpdate();
+    await this.refreshStatus();
+  }
+
+  /** Tras instalar: los drivers cambiaron, pero lo encontrado sigue valiendo. */
+  async refreshDevices(): Promise<void> {
+    try {
+      this.devices = await api.listDevices();
+      await this.compare();
+    } catch (e) {
+      this.error = toCommandError(e);
+    }
+  }
+
   async #searchWindowsUpdate(): Promise<void> {
-    if (this.wuStatus === null || this.wuStatus.state === "disabled") return;
+    if (this.wuStatus === null) return;
+    if (this.wuStatus.state === "disabled" && (!this.allowService || this.wuStatus.blockedByPolicy)) return;
     this.searchingWu = true;
     try {
-      this.wuResult = await api.searchWindowsUpdate();
+      this.wuResult = await api.searchWindowsUpdate(this.allowService);
       await this.#add(this.wuResult.offers);
     } catch (e) {
       this.wuError = toCommandError(e);

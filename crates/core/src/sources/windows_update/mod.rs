@@ -1,20 +1,40 @@
-//! Drivers que ofrece Windows Update. Por ahora solo busca: no descarga ni
-//! instala.
+//! Drivers que ofrece Windows Update.
 
 mod agent;
+mod install;
+
+pub use install::install;
 
 use crate::error::{Error, Result};
 use crate::model::{Device, WuSearchResult, WuState};
-use crate::{devices, wu_service};
+use crate::{devices, safety, wu_service};
 
 /// Busca drivers para este PC. Puede tardar minutos: llamar en un hilo aparte.
 ///
 /// Si el servicio está detenido pero no deshabilitado, Windows lo inicia solo.
-/// Si está deshabilitado devuelve `WuDisabled` sin intentar nada.
-pub fn search() -> Result<WuSearchResult> {
-    if wu_service::status()?.state == WuState::Disabled {
+/// Si está deshabilitado devuelve `WuDisabled` sin intentar nada, salvo que el
+/// usuario haya aceptado activarlo mientras dura (`enable`).
+pub fn search(enable: bool) -> Result<WuSearchResult> {
+    if wu_service::status()?.state != WuState::Disabled {
+        return run();
+    }
+    if !enable {
         return Err(Error::WuDisabled);
     }
+    let turn = safety::begin()?;
+    let service = wu_service::enable_temporarily(&turn)?;
+    let mut result = run();
+    // Lo encontrado vale igual; que el servicio quedara activado se avisa.
+    if let Some(Err(e)) = service.map(wu_service::Enabled::restore) {
+        match &mut result {
+            Ok(found) => found.service_left_on = true,
+            Err(_) => return Err(e),
+        }
+    }
+    result
+}
+
+fn run() -> Result<WuSearchResult> {
     // Hilo propio: COM se inicializa y se cierra con él, sin afectar a los
     // hilos que comparte el resto de la app.
     let mut result = std::thread::spawn(agent::search)

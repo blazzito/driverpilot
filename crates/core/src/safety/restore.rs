@@ -24,7 +24,7 @@ use windows::Win32::System::Wmi::{
 use windows::core::{BSTR, IUnknown, PCWSTR, Param, w};
 use windows_registry::{LOCAL_MACHINE, Type};
 
-use super::{begin, is_elevated, store};
+use super::{Turn, begin, is_elevated, store};
 use crate::com::Com;
 use crate::error::{Error, Result};
 
@@ -107,7 +107,11 @@ fn protects_system(drives: &[String], system: &str) -> bool {
 /// Crea un punto de restauración y comprueba que Windows lo guardó. Puede
 /// tardar un minuto o más: llamar en un hilo aparte.
 pub fn create(description: &str) -> Result<RestorePoint> {
-    let turn = begin()?;
+    create_in(&begin()?, description)
+}
+
+/// Con el turno ya reservado.
+pub(crate) fn create_in(turn: &Turn, description: &str) -> Result<RestorePoint> {
     if protection() != Protection::On {
         return Err(Error::ProtectionOff);
     }

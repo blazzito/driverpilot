@@ -6,7 +6,7 @@ mod commands;
 mod logs;
 mod paths;
 
-use driverpilot_core::safety;
+use driverpilot_core::{safety, wu_service};
 use tauri::{Emitter, Manager};
 
 const WINDOW_MAXIMIZED: &str = "window-maximized";
@@ -39,7 +39,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .setup(|_| {
             // Aquí ya se sabe que no hay otra copia abierta. En un hilo, para no
             // retrasar la ventana: solo actúa tras un cierre inesperado.
-            std::thread::spawn(safety::restore::recover);
+            std::thread::spawn(|| {
+                safety::restore::recover();
+                wu_service::recover();
+            });
             Ok(())
         })
         .manage(commands::AppState::new()?)
@@ -56,6 +59,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::create_backup,
             commands::list_backups,
             commands::delete_backup,
+            commands::install_drivers,
+            commands::cancel_install,
             commands::get_exclusions,
             commands::set_exclusions,
             commands::set_theme,
