@@ -12,7 +12,7 @@ use windows::core::{BSTR, Interface};
 
 use crate::date;
 use crate::error::{Error, Result};
-use crate::model::{DriverOffer, WuSearchResult};
+use crate::model::{DriverOffer, Source, WuSearchResult};
 
 /// Solo drivers pendientes: nunca otras actualizaciones de Windows.
 const CRITERIA: &str = "IsInstalled=0 and IsHidden=0 and Type='Driver'";
@@ -83,6 +83,7 @@ unsafe fn offer(update: &IUpdate) -> windows::core::Result<DriverOffer> {
         let driver: IWindowsDriverUpdate = update.cast()?;
         let identity = update.Identity()?;
         Ok(DriverOffer {
+            source: Source::WindowsUpdate,
             update_id: identity.UpdateID()?.to_string(),
             revision: identity.RevisionNumber()?,
             title: update.Title()?.to_string(),

@@ -8,7 +8,7 @@
   import { scan } from "../lib/scan.svelte";
   import Segmented from "../lib/Segmented.svelte";
   import WuBanner from "../lib/WuBanner.svelte";
-  import WuOffers from "../lib/WuOffers.svelte";
+  import Updates from "../lib/Updates.svelte";
 
   type Filter = "all" | "physical" | "problem";
 
@@ -111,7 +111,7 @@
   <div class="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-5">
     {@render failure()}
     {#if scan.wuStatus}<WuBanner status={scan.wuStatus} />{/if}
-    <WuOffers />
+    <Updates />
     {#each groups as group (group.category.id)}
       <CategoryCard category={group.category} devices={group.devices} />
     {:else}

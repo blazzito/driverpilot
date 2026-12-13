@@ -15,6 +15,14 @@ pub enum Error {
     WuSearchResult(i32),
     #[error("La búsqueda en Windows Update se interrumpió")]
     WuThread,
+    #[error("No se pudo leer la versión de Windows")]
+    WindowsBuild,
+    #[error("No se pudo conectar con el Catalog de Microsoft: {0}")]
+    CatalogNetwork(String),
+    #[error("El Catalog de Microsoft recibió demasiadas búsquedas y pide esperar")]
+    CatalogBusy,
+    #[error("El Catalog de Microsoft devolvió una página que no se reconoce")]
+    CatalogFormat,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -29,6 +37,10 @@ impl Error {
             Self::WuSearch(e) if is_offline(e.code()) => "offline",
             Self::WuSearch(e) if e.code() == SERVICE_DISABLED => "wuDisabled",
             Self::WuSearch(_) | Self::WuSearchResult(_) | Self::WuThread => "wuSearch",
+            Self::WindowsBuild => "internal",
+            Self::CatalogNetwork(_) => "catalogNetwork",
+            Self::CatalogBusy => "catalogBusy",
+            Self::CatalogFormat => "catalogFormat",
         }
     }
 }

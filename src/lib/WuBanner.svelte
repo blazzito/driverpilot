@@ -14,8 +14,8 @@
         iconTone: "text-bad",
         title: tr("Windows Update está deshabilitado", "Windows Update is disabled"),
         text: status.blockedByPolicy
-          ? tr("Lo bloquea una directiva de este PC. No buscaremos drivers ahí ni cambiaremos esa directiva.", "A policy on this PC blocks it. We won't search for drivers there or change that policy.")
-          : tr("No buscaremos drivers ahí y seguirá deshabilitado: la app no lo activa.", "We won't search for drivers there and it will stay disabled: the app doesn't turn it on."),
+          ? tr("Lo bloquea una directiva de este PC, que no cambiaremos. Buscaremos solo en el Catalog de Microsoft.", "A policy on this PC blocks it, and we won't change it. We'll search only the Microsoft Catalog.")
+          : tr("Seguirá deshabilitado: la app no lo activa. Buscaremos solo en el Catalog de Microsoft, que no lo necesita.", "It will stay disabled: the app doesn't turn it on. We'll search only the Microsoft Catalog, which doesn't need it."),
       };
     }
     if (status.state === "paused") {
@@ -25,7 +25,7 @@
         icon: "pause" as const,
         iconTone: "text-warn",
         title: tr(`Windows Update está en pausa hasta el ${until}`, `Windows Update is paused until ${until}`),
-        text: tr("Buscaremos drivers igualmente, sin quitar la pausa. Puede que no aparezca ninguno.", "We'll still search for drivers without ending the pause. None may show up."),
+        text: tr("Buscaremos igualmente, sin quitar la pausa, y también en el Catalog de Microsoft.", "We'll still search without ending the pause, and also in the Microsoft Catalog."),
       };
     }
     return {
@@ -33,7 +33,7 @@
       icon: "check" as const,
       iconTone: "text-ok",
       title: tr("Windows Update está activo", "Windows Update is active"),
-      text: tr("Buscaremos ahí drivers para tu PC, sin instalar nada.", "We'll search there for drivers for your PC, without installing anything."),
+      text: tr("Buscamos drivers ahí y en el Catalog de Microsoft, sin instalar nada.", "We search for drivers there and in the Microsoft Catalog, without installing anything."),
     };
   });
 </script>

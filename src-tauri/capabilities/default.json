@@ -9,6 +9,8 @@
     "allow-list-devices",
     "allow-get-wu-status",
     "allow-search-windows-update",
+    "allow-search-catalog",
+    "allow-compare-drivers",
     "allow-set-theme",
     "allow-window-ready",
     "allow-window-minimize",

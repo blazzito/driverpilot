@@ -4,6 +4,7 @@
 mod date;
 pub mod devices;
 pub mod error;
+pub mod matching;
 pub mod model;
 pub mod sources;
 pub mod wu_service;

@@ -9,8 +9,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+futures-util = "0.3"
+reqwest.workspace = true
+scraper = "0.29"
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 # Misma versión que ya trae Tauri (0.62): no se duplica.
 windows = { version = "0.62", features = [
@@ -24,4 +29,4 @@ windows = { version = "0.62", features = [
 windows-registry = "0.6"
 
 [dev-dependencies]
-serde_json.workspace = true
+tracing-subscriber = "0.3"

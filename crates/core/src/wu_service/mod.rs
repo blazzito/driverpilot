@@ -18,6 +18,11 @@ struct Raw {
     paused_until: Option<String>,
 }
 
+/// Compilación de Windows, p. ej. 26100.
+pub fn windows_build() -> Result<u32> {
+    registry::windows_build()
+}
+
 /// No necesita permisos de administrador.
 pub fn status() -> Result<WuStatus> {
     let (start_type, running) = scm::query("wuauserv")?;

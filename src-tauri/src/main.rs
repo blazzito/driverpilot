@@ -4,6 +4,7 @@
 
 mod commands;
 mod logs;
+mod paths;
 
 use tauri::{Emitter, Manager};
 
@@ -20,7 +21,7 @@ fn main() {
     }
 }
 
-fn run() -> tauri::Result<()> {
+fn run() -> Result<(), Box<dyn std::error::Error>> {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
@@ -28,10 +29,13 @@ fn run() -> tauri::Result<()> {
                 let _ = window.set_focus();
             }
         }))
+        .manage(commands::AppState::new()?)
         .invoke_handler(tauri::generate_handler![
             commands::list_devices,
             commands::get_wu_status,
             commands::search_windows_update,
+            commands::search_catalog,
+            commands::compare_drivers,
             commands::set_theme,
             commands::window_ready,
             commands::window_minimize,
@@ -47,5 +51,6 @@ fn run() -> tauri::Result<()> {
                 let _ = window.emit(WINDOW_MAXIMIZED, maximized);
             }
         })
-        .run(tauri::generate_context!())
+        .run(tauri::generate_context!())?;
+    Ok(())
 }

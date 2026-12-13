@@ -1,6 +1,6 @@
 //! Tipos que comparten los módulos y la interfaz (`src/lib/api.ts`).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Grupo con el que se muestra un dispositivo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
@@ -53,10 +53,18 @@ pub struct Device {
     pub problem: Option<u32>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Source {
+    WindowsUpdate,
+    Catalog,
+}
+
 /// Driver que una fuente ofrece para este PC.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DriverOffer {
+    pub source: Source,
     pub update_id: String,
     pub revision: i32,
     pub title: String,
@@ -115,4 +123,40 @@ pub struct WuStatus {
     pub wsus_server: Option<String>,
     /// Fin de la pausa, en UTC (`AAAA-MM-DDTHH:MM:SSZ`).
     pub paused_until: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogResult {
+    pub offers: Vec<DriverOffer>,
+    /// Dispositivos distintos consultados.
+    pub searched: usize,
+    /// De ellos, cuántos no se pudieron consultar.
+    pub failed: usize,
+    /// En cuántos había más fichas de las que se revisan.
+    pub truncated: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Verdict {
+    /// Más nuevo que el instalado, y Windows lo preferiría.
+    Recommended,
+    /// Declara un ID más específico, pero es más antiguo: solo informativo.
+    OlderMoreSpecific,
+}
+
+/// El mejor driver encontrado para uno o varios dispositivos iguales.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Proposal {
+    pub verdict: Verdict,
+    pub offer: DriverOffer,
+    /// Todas las fuentes que tienen esta misma versión.
+    pub sources: Vec<Source>,
+    /// ID del dispositivo que declara el driver.
+    pub matched_id: String,
+    /// `true` si es un Hardware ID; `false` si es un ID compatible.
+    pub exact: bool,
+    pub device_ids: Vec<String>,
 }

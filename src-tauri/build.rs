@@ -15,6 +15,8 @@ fn main() {
         "list_devices",
         "get_wu_status",
         "search_windows_update",
+        "search_catalog",
+        "compare_drivers",
         "set_theme",
         "window_ready",
         "window_minimize",

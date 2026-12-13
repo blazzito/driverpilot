@@ -38,7 +38,10 @@ export interface Device {
   problem: number | null;
 }
 
+export type Source = "windowsUpdate" | "catalog";
+
 export interface DriverOffer {
+  source: Source;
   updateId: string;
   revision: number;
   title: string;
@@ -57,6 +60,30 @@ export interface DriverOffer {
 export interface WuSearchResult {
   offers: DriverOffer[];
   partial: boolean;
+}
+
+export interface CatalogResult {
+  offers: DriverOffer[];
+  searched: number;
+  failed: number;
+  truncated: number;
+}
+
+export interface CatalogProgress {
+  done: number;
+  total: number;
+  offer: DriverOffer | null;
+  /** Segundos que faltan de una pausa pedida por Microsoft. */
+  pauseLeft: number | null;
+}
+
+export interface Proposal {
+  verdict: "recommended" | "olderMoreSpecific";
+  offer: DriverOffer;
+  sources: Source[];
+  matchedId: string;
+  exact: boolean;
+  deviceIds: string[];
 }
 
 export interface WuStatus {
@@ -82,6 +109,10 @@ export const api = {
   listDevices: () => invoke<Device[]>("list_devices"),
   getWuStatus: () => invoke<WuStatus>("get_wu_status"),
   searchWindowsUpdate: () => invoke<WuSearchResult>("search_windows_update"),
+  searchCatalog: () => invoke<CatalogResult>("search_catalog"),
+  compareDrivers: (offers: DriverOffer[]) => invoke<Proposal[]>("compare_drivers", { offers }),
+  onCatalogProgress: (handler: (progress: CatalogProgress) => void): Promise<UnlistenFn> =>
+    listen<CatalogProgress>("catalog-progress", (e) => handler(e.payload)),
   setTheme: (theme: ThemeChoice) => invoke<void>("set_theme", { theme }),
   windowReady: () => invoke<void>("window_ready"),
   windowMinimize: () => invoke<void>("window_minimize"),
