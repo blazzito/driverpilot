@@ -3,6 +3,8 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering as Atomic};
+use std::time::{Duration, Instant};
 
 use super::setup::{self, Candidate};
 use crate::error::{Error, Result};
@@ -34,14 +36,50 @@ pub struct Choice<'a> {
     pub exclusions: &'a Exclusions,
 }
 
+/// Hasta cuándo se puede seguir comprobando un paquete. Comprobar solo lee, así
+/// que se puede dejar a medias; instalar, no. Una llamada a Windows no se puede
+/// interrumpir: se mira entre una y otra.
+pub struct Limit {
+    until: Instant,
+    stopped: AtomicBool,
+}
+
+impl Limit {
+    pub fn new(time: Duration) -> Self {
+        Self {
+            until: Instant::now() + time,
+            stopped: AtomicBool::new(false),
+        }
+    }
+
+    /// Ya nadie espera el resultado.
+    pub fn stop(&self) {
+        self.stopped.store(true, Atomic::Relaxed);
+    }
+
+    fn check(&self) -> Result<()> {
+        if self.stopped.load(Atomic::Relaxed) {
+            Err(Error::Cancelled)
+        } else if Instant::now() >= self.until {
+            Err(Error::TimedOut)
+        } else {
+            Ok(())
+        }
+    }
+}
+
 /// Comprueba la firma del paquete y lo extrae en `into`.
-pub fn extract(cab: &Path, into: &Path) -> Result<()> {
+pub fn extract(cab: &Path, into: &Path, limit: &Limit) -> Result<()> {
+    tracing::info!(cab = %cab.display(), "comprobando la firma");
     setup::verify_signature(cab)?;
+    limit.check()?;
+    tracing::info!("extrayendo");
     std::fs::create_dir_all(into).map_err(|e| Error::io("extraer el paquete", e))?;
     // Para los `.cab` de Microsoft basta con la herramienta de Windows.
-    let code = system::run(
+    let code = system::run_while(
         "expand.exe",
         &["-F:*".as_ref(), cab.as_os_str(), into.as_os_str()],
+        || limit.check(),
     )?;
     if code == 0 {
         Ok(())
@@ -54,19 +92,31 @@ pub fn extract(cab: &Path, into: &Path) -> Result<()> {
 /// elegido. Windows instala en todo lo compatible que mejore, así que se le
 /// pregunta por todos los conectados: si cambiaría alguno que el usuario no
 /// eligió, no se instala. Lo que decía la ficha no basta.
-pub fn inspect(dir: &Path, present: &[Device], choice: &Choice) -> Result<Vec<Ready>> {
+pub fn inspect(
+    dir: &Path,
+    present: &[Device],
+    choice: &Choice,
+    limit: &Limit,
+) -> Result<Vec<Ready>> {
+    let start = Instant::now();
     let mut found = Vec::new();
     let mut unreadable = None;
     for inf in infs(dir) {
         // Uno ilegible no impide usar los demás, pero ese no se instala.
-        match reach(&inf, present) {
+        match reach(&inf, present, limit) {
             Ok(reached) => found.push((inf, reached)),
+            Err(e @ (Error::TimedOut | Error::Cancelled)) => return Err(e),
             Err(e) => {
                 tracing::warn!("no se usa {}: {e}", inf.display());
                 unreadable.get_or_insert(e);
             }
         }
     }
+    tracing::info!(
+        infs = found.len(),
+        ms = start.elapsed().as_millis(),
+        "compatibilidad comprobada"
+    );
     let picked = match pick(&found, choice) {
         Err(Error::NoMatchingInf) => return Err(unreadable.unwrap_or(Error::NoMatchingInf)),
         other => other?,
@@ -97,17 +147,34 @@ pub fn inspect(dir: &Path, present: &[Device], choice: &Choice) -> Result<Vec<Re
 type Reached<'a> = Vec<(&'a Device, Candidate)>;
 
 /// Los dispositivos conectados para los que sirve el `.inf`.
-fn reach<'a>(inf: &Path, present: &'a [Device]) -> Result<Reached<'a>> {
+fn reach<'a>(inf: &Path, present: &'a [Device], limit: &Limit) -> Result<Reached<'a>> {
+    limit.check()?;
     let mut reached = Vec::new();
     if setup::is_extension(inf)? {
         return Ok(reached);
     }
+    // Si no se puede saber a quién menciona, se pregunta por todos.
+    let declared = setup::declared_ids(inf)
+        .inspect_err(|e| tracing::warn!("{}: {e}", inf.display()))
+        .ok();
     for device in present {
+        if declared.as_ref().is_some_and(|ids| !mentions(ids, device)) {
+            continue;
+        }
+        limit.check()?;
         if let Some(candidate) = setup::candidate(&device.instance_id, inf)? {
             reached.push((device, candidate));
         }
     }
     Ok(reached)
+}
+
+fn mentions(declared: &HashSet<String>, device: &Device) -> bool {
+    device
+        .hardware_ids
+        .iter()
+        .chain(&device.compatible_ids)
+        .any(|id| declared.contains(&id.to_lowercase()))
 }
 
 /// Posición de cada `.inf` elegido y los dispositivos que lo recibirán.
@@ -358,5 +425,67 @@ mod tests {
             &a,
             &candidate("2.2.0.137", 0x0D00_0000 | GOOD)
         ));
+    }
+
+    #[test]
+    fn el_limite_corta_la_comprobacion() {
+        let limit = Limit::new(Duration::from_secs(60));
+        assert!(limit.check().is_ok());
+        limit.stop();
+        assert!(matches!(limit.check(), Err(Error::Cancelled)));
+        let expired = Limit::new(Duration::ZERO);
+        assert!(matches!(
+            reach(Path::new("no-existe.inf"), &[], &expired),
+            Err(Error::TimedOut)
+        ));
+    }
+
+    /// Tarda minutos: `cargo test --release -- --ignored`. `INFS` es la carpeta;
+    /// si falta, los de este Windows.
+    #[test]
+    #[ignore = "recorre todos los .inf del equipo"]
+    fn preguntar_solo_por_los_mencionados_da_lo_mismo() {
+        let dir = std::env::var("INFS").unwrap_or_else(|_| r"C:\Windows\INF".into());
+        let present = crate::devices::list_present().unwrap();
+        let all = infs(Path::new(&dir));
+        let limit = Limit::new(Duration::from_secs(3600));
+        let (present, limit) = (&present, &limit);
+        let names = |r: &Reached| -> Vec<(String, Candidate)> {
+            r.iter()
+                .map(|(d, c)| (d.instance_id.clone(), c.clone()))
+                .collect()
+        };
+        let matches: usize = std::thread::scope(|scope| {
+            let workers: Vec<_> = all
+                .chunks(all.len().div_ceil(8))
+                .map(|part| {
+                    scope.spawn(move || {
+                        let mut matches = 0;
+                        for inf in part {
+                            let Ok(fast) = reach(inf, present, limit) else {
+                                println!("no se pudo leer {}", inf.display());
+                                continue;
+                            };
+                            if setup::is_extension(inf).unwrap() {
+                                continue;
+                            }
+                            let slow: Reached = present
+                                .iter()
+                                .filter_map(|d| {
+                                    let c = setup::candidate(&d.instance_id, inf).unwrap();
+                                    c.map(|c| (d, c))
+                                })
+                                .collect();
+                            assert_eq!(names(&fast), names(&slow), "{}", inf.display());
+                            matches += fast.len();
+                        }
+                        matches
+                    })
+                })
+                .collect();
+            workers.into_iter().map(|w| w.join().unwrap()).sum()
+        });
+        println!("{} .inf, {matches} coincidencias", all.len());
+        assert!(matches > 0);
     }
 }

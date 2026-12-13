@@ -20,6 +20,7 @@
     "allow-delete-backup",
     "allow-install-drivers",
     "allow-cancel-install",
+    "allow-skip-install",
     "allow-list-history",
     "allow-revert-update",
     "allow-restart-windows",

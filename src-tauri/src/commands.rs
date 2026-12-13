@@ -27,8 +27,8 @@ pub struct AppState {
     devices: Mutex<Arc<Vec<Device>>>,
     catalog: catalog::Client,
     exclusions: Mutex<Exclusions>,
-    /// `true` si se pidió cancelar la actualización en curso.
-    cancel_install: watch::Sender<bool>,
+    /// Lo que se pidió cancelar o saltar de la actualización en curso.
+    stop_install: watch::Sender<installer::Stop>,
 }
 
 impl AppState {
@@ -38,7 +38,7 @@ impl AppState {
             devices: Mutex::default(),
             catalog: catalog::Client::new(memory)?,
             exclusions: Mutex::new(load_exclusions()),
-            cancel_install: watch::Sender::new(false),
+            stop_install: watch::Sender::default(),
         })
     }
 
@@ -188,9 +188,9 @@ pub async fn install_drivers(
     let progress = move |p| {
         let _ = window.emit(INSTALL_PROGRESS, p);
     };
-    state.cancel_install.send_replace(false);
-    let cancel = state.cancel_install.subscribe();
-    installer::run(&state.catalog, items, options, exclusions, cancel, progress)
+    state.stop_install.send_replace(installer::Stop::default());
+    let stop = state.stop_install.subscribe();
+    installer::run(&state.catalog, items, options, exclusions, stop, progress)
         .await
         .map_err(|e| {
             tracing::error!("install_drivers: {e}");
@@ -201,7 +201,15 @@ pub async fn install_drivers(
 /// Solo tiene efecto mientras se descarga y se comprueba.
 #[tauri::command]
 pub fn cancel_install(state: State<'_, AppState>) {
-    state.cancel_install.send_replace(true);
+    state.stop_install.send_modify(|stop| stop.all = true);
+}
+
+/// Salta una y sigue con las demás. Igual que cancelar: solo antes de instalar.
+#[tauri::command]
+pub fn skip_install(state: State<'_, AppState>, update_id: String) {
+    state.stop_install.send_modify(|stop| {
+        stop.skip.insert(update_id);
+    });
 }
 
 #[tauri::command]

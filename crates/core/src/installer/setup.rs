@@ -1,18 +1,22 @@
 //! Firmas, compatibilidad e instalación de un paquete. Todo el `unsafe` de la
 //! instalación desde el Catalog vive aquí.
 
+use std::collections::HashSet;
+use std::ffi::c_void;
 use std::path::Path;
 
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     DI_ENUMSINGLEINF, DI_FLAGSEX_ALLOWEXCLUDEDDRVS, DIINSTALLDRIVER_FLAGS, DIUNINSTALLDRIVER_FLAGS,
-    DiInstallDriverW, DiUninstallDriverW, HDEVINFO, SP_COPY_STYLE, SP_DEVINFO_DATA,
-    SP_DEVINSTALL_PARAMS_W, SP_DRVINFO_DATA_V2_W, SP_DRVINSTALL_PARAMS, SP_INF_SIGNER_INFO_V2_W,
-    SPDIT_COMPATDRIVER, SPOST_PATH, SetupCopyOEMInfW, SetupDiBuildDriverInfoList,
-    SetupDiCreateDeviceInfoList, SetupDiDestroyDeviceInfoList, SetupDiEnumDriverInfoW,
-    SetupDiGetDeviceInstallParamsW, SetupDiGetDriverInstallParamsW, SetupDiGetINFClassW,
-    SetupDiOpenDeviceInfoW, SetupDiSetDeviceInstallParamsW, SetupVerifyInfFileW,
+    DiInstallDriverW, DiUninstallDriverW, HDEVINFO, INF_STYLE_WIN4, INFCONTEXT, SP_COPY_STYLE,
+    SP_DEVINFO_DATA, SP_DEVINSTALL_PARAMS_W, SP_DRVINFO_DATA_V2_W, SP_DRVINSTALL_PARAMS,
+    SP_INF_SIGNER_INFO_V2_W, SPDIT_COMPATDRIVER, SPOST_PATH, SetupCloseInfFile, SetupCopyOEMInfW,
+    SetupDiBuildDriverInfoList, SetupDiCreateDeviceInfoList, SetupDiDestroyDeviceInfoList,
+    SetupDiEnumDriverInfoW, SetupDiGetDeviceInstallParamsW, SetupDiGetDriverInstallParamsW,
+    SetupDiGetINFClassW, SetupDiOpenDeviceInfoW, SetupDiSetDeviceInstallParamsW,
+    SetupFindFirstLineW, SetupFindNextLine, SetupGetFieldCount, SetupGetStringFieldW,
+    SetupOpenInfFileW, SetupVerifyInfFileW,
 };
-use windows::Win32::Foundation::{ERROR_NO_MORE_ITEMS, HANDLE, HWND};
+use windows::Win32::Foundation::{ERROR_NO_MORE_ITEMS, HANDLE, HWND, INVALID_HANDLE_VALUE};
 use windows::Win32::Security::WinTrust::{
     WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0, WINTRUST_FILE_INFO,
     WTD_CHOICE_FILE, WTD_REVOKE_NONE, WTD_STATEACTION_CLOSE, WTD_STATEACTION_VERIFY, WTD_UI_NONE,
@@ -91,6 +95,87 @@ pub fn is_extension(inf: &Path) -> Result<bool> {
     unsafe { SetupDiGetINFClassW(&HSTRING::from(inf), &mut class, &mut name, None) }
         .map_err(Error::Windows)?;
     Ok(class == EXTENSION)
+}
+
+struct InfFile(*mut c_void);
+
+impl Drop for InfFile {
+    fn drop(&mut self) {
+        // SAFETY: el identificador es válido y solo se libera aquí.
+        unsafe { SetupCloseInfFile(self.0) };
+    }
+}
+
+impl InfFile {
+    fn open(inf: &Path) -> Result<Self> {
+        // SAFETY: la ruta vive durante la llamada.
+        let handle = unsafe { SetupOpenInfFileW(&HSTRING::from(inf), None, INF_STYLE_WIN4, None) };
+        if handle.is_null() || handle == INVALID_HANDLE_VALUE.0 {
+            return Err(Error::Windows(windows::core::Error::from_thread()));
+        }
+        Ok(Self(handle))
+    }
+
+    /// Los valores de cada línea de una sección, sin la clave y con los
+    /// `%textos%` ya sustituidos por Windows. Vacío si la sección no existe.
+    fn lines(&self, section: &str) -> Result<Vec<Vec<String>>> {
+        let mut lines = Vec::new();
+        let mut context = INFCONTEXT::default();
+        // SAFETY: el archivo sigue abierto y `context` vive durante la llamada.
+        let mut more =
+            unsafe { SetupFindFirstLineW(self.0, &HSTRING::from(section), None, &mut context) }
+                .is_ok();
+        while more {
+            // SAFETY: `context` es de una línea que Windows acaba de encontrar.
+            let count = unsafe { SetupGetFieldCount(&context) };
+            lines.push(
+                (1..=count)
+                    .map(|i| field(&context, i))
+                    .collect::<Result<_>>()?,
+            );
+            let current = context;
+            // SAFETY: las dos estructuras viven durante la llamada.
+            more = unsafe { SetupFindNextLine(&current, &mut context) }.is_ok();
+        }
+        Ok(lines)
+    }
+}
+
+fn field(line: &INFCONTEXT, index: u32) -> Result<String> {
+    // Windows no admite campos más largos.
+    let mut buffer = vec![0; 4096];
+    // SAFETY: `line` es una línea válida y el búfer vive durante la llamada.
+    unsafe { SetupGetStringFieldW(line, index, Some(&mut buffer), None) }
+        .map_err(Error::Windows)?;
+    Ok(decode::fixed_text(&buffer))
+}
+
+/// Todos los Hardware ID que menciona el `.inf`, en minúsculas y para cualquier
+/// versión de Windows. Un dispositivo sin ninguno de ellos no puede recibirlo,
+/// y así no hay que preguntar por cada uno: es lo que más tarda.
+pub fn declared_ids(inf: &Path) -> Result<HashSet<String>> {
+    let file = InfFile::open(inf)?;
+    let mut sections = HashSet::new();
+    // `%Fabricante% = Modelos, NTamd64, NTamd64.10.0…`
+    for line in file.lines("Manufacturer")? {
+        let Some((models, targets)) = line.split_first() else {
+            continue;
+        };
+        sections.insert(models.to_lowercase());
+        sections.extend(
+            targets
+                .iter()
+                .map(|t| format!("{models}.{t}").to_lowercase()),
+        );
+    }
+    let mut ids = HashSet::new();
+    for section in sections {
+        // `%Modelo% = Instalación, HardwareID, CompatibleID…`
+        for line in file.lines(&section)? {
+            ids.extend(line.iter().skip(1).map(|id| id.to_lowercase()));
+        }
+    }
+    Ok(ids)
 }
 
 /// Lo que un `.inf` declara para un dispositivo de este PC.

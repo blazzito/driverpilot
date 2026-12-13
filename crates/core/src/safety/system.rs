@@ -4,6 +4,7 @@ use std::ffi::OsStr;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
@@ -99,6 +100,37 @@ pub fn run(program: &str, args: &[&OsStr]) -> Result<i32> {
     Ok(code)
 }
 
+/// Como `run`, pero `check` se consulta mientras dura: si devuelve un error, el
+/// programa se detiene. Solo para los que se pueden cortar sin dejar nada a
+/// medias en el sistema.
+pub fn run_while(program: &str, args: &[&OsStr], check: impl Fn() -> Result<()>) -> Result<i32> {
+    let io = |e| Error::io("ejecutar una herramienta de Windows", e);
+    let mut child = system_program(program)?
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .spawn()
+        .map_err(io)?;
+    loop {
+        if let Some(status) = child.try_wait().map_err(io)? {
+            let code = status.code().unwrap_or(-1);
+            if code != 0 {
+                tracing::error!(program, code, ?args, "terminó con error");
+            }
+            return Ok(code);
+        }
+        if let Err(e) = check() {
+            tracing::warn!(program, "se detiene: {e}");
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(e);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 pub fn pnputil(args: &[&OsStr]) -> Result<()> {
     match run("pnputil.exe", args)? {
         0 => Ok(()),
@@ -109,6 +141,16 @@ pub fn pnputil(args: &[&OsStr]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_programa_se_puede_detener() {
+        let start = std::time::Instant::now();
+        let args = ["-n".as_ref(), "30".as_ref(), "127.0.0.1".as_ref()];
+        let stopped = run_while("ping.exe", &args, || Err(Error::TimedOut));
+        assert!(matches!(stopped, Err(Error::TimedOut)));
+        assert!(start.elapsed() < Duration::from_secs(10));
+        assert_eq!(run_while("hostname.exe", &[], || Ok(())).unwrap(), 0);
+    }
 
     #[test]
     fn los_programas_se_buscan_solo_en_system32() {

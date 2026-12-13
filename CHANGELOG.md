@@ -3,6 +3,15 @@
 Cada sección es una versión. La app muestra la suya al abrirse tras actualizar,
 y `scripts/release.ps1` la publica como notas del release, en los dos idiomas.
 
+## 0.2.1
+
+- Comprobar un driver es mucho más rápido, sobre todo los de audio de Realtek,
+  que podían quedarse minutos en ese paso.
+- Si la comprobación de un driver pasa de 3 minutos, se salta y siguen los demás.
+- Botón Omitir para dejar un driver sin instalar y seguir con el resto.
+- Cancelar ahora también funciona mientras se comprueba un driver.
+- Si Windows tarda mucho en instalar, la app lo avisa.
+
 ## 0.2.0
 
 - Al abrirse, DriverPilot avisa si hay una versión nueva. Solo mira en GitHub;

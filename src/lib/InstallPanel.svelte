@@ -12,7 +12,16 @@
   const failed = $derived(install.report?.items.filter((i) => i.error !== null).length ?? 0);
   const done = $derived((install.report?.items.length ?? 0) - failed);
 
+  // Segundos a partir de los que se explica la espera.
+  const SLOW_CHECK = 30;
+  const SLOW_INSTALL = 300;
+
+  /** La que se está descargando o comprobando: todavía se puede dejar. */
+  const skippable = (step: InstallProgress | undefined): boolean =>
+    install.cancellable && step !== undefined && step.updateId === install.current && (step.stage === "downloading" || step.stage === "verifying");
+
   function stepText(step: InstallProgress | undefined): string {
+    if (step?.stage === "discarded") return tr("No se instalará. El motivo saldrá en el resumen.", "Won't be installed. The reason will be in the summary.");
     // Ya se pasó a otra: lo suyo terminó, aunque falte el resumen.
     if (step && step.updateId !== install.current) {
       return step.stage === "installing" ? tr("Terminado", "Finished") : tr("Descargado y comprobado. En espera.", "Downloaded and checked. Waiting.");
@@ -21,8 +30,13 @@
       case "downloading":
         return step.total ? tr(`Descargando ${formatSize(step.done)} de ${formatSize(step.total)}`, `Downloading ${formatSize(step.done)} of ${formatSize(step.total)}`) : tr("Descargando…", "Downloading…");
       case "verifying":
-        return tr("Comprobando la firma…", "Checking the signature…");
+        return install.waited < SLOW_CHECK
+          ? tr("Comprobando la firma y la compatibilidad…", "Checking the signature and compatibility…")
+          : tr("La comprobación está tardando. Si pasa de 3 minutos, se saltará y seguirán las demás.", "The check is taking a while. If it goes over 3 minutes, it's skipped and the rest continue.");
       case "installing":
+        if (install.waited >= SLOW_INSTALL) {
+          return tr("Windows sigue instalándolo y está tardando más de lo normal. No apagues el PC: cortarlo a medias puede dejar el dispositivo sin driver.", "Windows is still installing it and it's taking longer than usual. Don't turn off your PC: stopping halfway can leave the device without a driver.");
+        }
         return tr("Instalando… La pantalla, el sonido o la red pueden cortarse un momento.", "Installing… The screen, sound or network may drop for a moment.");
       default:
         return tr("En espera", "Waiting");
@@ -50,7 +64,7 @@
           {:else if failed === 0}
             {done === 1 ? tr("1 driver actualizado", "1 driver updated") : tr(`${done} drivers actualizados`, `${done} drivers updated`)}
           {:else}
-            {tr(`Actualizados: ${done}. Con error: ${failed}.`, `Updated: ${done}. Failed: ${failed}.`)}
+            {tr(`Actualizados: ${done}. Sin actualizar: ${failed}.`, `Updated: ${done}. Not updated: ${failed}.`)}
           {/if}
         </h2>
         <button type="button" class="button" onclick={() => install.dismiss()}>{tr("Cerrar resumen", "Close summary")}</button>
@@ -92,11 +106,16 @@
                     {stepText(step)}
                   {/if}
                 </p>
-                {#if result?.error}<p class="text-xs break-all text-muted select-text">{result.error.detail}</p>{/if}
+                {#if result?.error && result.error.code !== "skipped"}<p class="text-xs break-all text-muted select-text">{result.error.detail}</p>{/if}
                 {#if result?.problem}
                   <p class="text-[13px] text-warn">{tr("Windows avisa de un problema:", "Windows reports a problem:")} {problemText(result.problem)}</p>
                 {/if}
               </div>
+              {#if install.running && skippable(step)}
+                <button type="button" class="button" disabled={install.cancelling || install.skipped.has(job.updateId)} onclick={() => install.skip(job.updateId)}>
+                  {install.skipped.has(job.updateId) ? tr("Omitiendo…", "Skipping…") : tr("Omitir", "Skip")}
+                </button>
+              {/if}
               {#if result}
                 <span class={result.error ? "text-bad" : "text-ok"}><Icon name={result.error ? "close" : "check"} size={18} /></span>
               {/if}

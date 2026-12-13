@@ -50,6 +50,10 @@ export function errorText(error: CommandError): string {
       return tr("Este driver también cambiaría otro dispositivo que no marcaste o que no lo necesita, así que no se instaló.", "This driver would also change another device you didn't select or that doesn't need it, so it wasn't installed.");
     case "cancelled":
       return tr("Cancelaste antes de empezar a instalar. Tus drivers siguen igual.", "You cancelled before anything was installed. Your drivers are unchanged.");
+    case "skipped":
+      return tr("La omitiste. Su driver sigue igual.", "You skipped it. Its driver is unchanged.");
+    case "timedOut":
+      return tr("Tardó demasiado en comprobarse, así que se saltó. Su driver sigue igual. Puedes intentarlo otra vez.", "Checking it took too long, so it was skipped. Its driver is unchanged. You can try again.");
     case "install":
       return tr("Windows no pudo instalar el driver.", "Windows couldn't install the driver.");
     case "uninstall":

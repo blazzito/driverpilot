@@ -24,8 +24,8 @@ use crate::safety::{self, Turn, backup, restore};
 use crate::sources::{catalog, windows_update};
 use crate::{date, devices, matching, wu_service};
 use history::{Change, DriverVersion, Entry, Log, State};
-use package::Choice;
 pub use package::Ready;
+use package::{Choice, Limit};
 
 /// Una actualización elegida.
 #[derive(Debug, Clone, Deserialize)]
@@ -50,6 +50,8 @@ pub struct Options {
 pub enum Stage {
     Downloading,
     Verifying,
+    /// No se instalará; el motivo va en el informe.
+    Discarded,
     RestorePoint,
     Backup,
     Installing,
@@ -107,6 +109,30 @@ pub struct Report {
 /// Cuánto se espera a que un dispositivo vuelva tras cambiarle el driver.
 const SETTLE: u32 = 15;
 
+/// Lo máximo que puede tardar en comprobarse un paquete, que suele ser cosa de
+/// segundos. Pasado este tiempo se salta y se sigue con los demás.
+const VERIFY_LIMIT: Duration = Duration::from_secs(3 * 60);
+
+/// Lo que el usuario pide dejar mientras se descarga y se comprueba.
+#[derive(Debug, Clone, Default)]
+pub struct Stop {
+    pub all: bool,
+    /// `update_id` de las que se saltan.
+    pub skip: HashSet<String>,
+}
+
+impl Stop {
+    fn reason(&self, update_id: &str) -> Option<Error> {
+        if self.all {
+            Some(Error::Cancelled)
+        } else if self.skip.contains(update_id) {
+            Some(Error::Skipped)
+        } else {
+            None
+        }
+    }
+}
+
 /// Lo comprobado de cada actualización, listo para instalar.
 struct Prepared {
     item: Item,
@@ -128,7 +154,7 @@ struct Plan {
 impl Plan {
     /// Comprueba con la lista actual de dispositivos qué cambiaría: entre la
     /// descarga y la instalación pudo conectarse o actualizarse alguno.
-    fn inspect(&self, ready: &mut Prepared, present: &[Device]) -> Result<()> {
+    fn inspect(&self, ready: &mut Prepared, present: &[Device], limit: &Limit) -> Result<()> {
         self.targets(&ready.item, present)?;
         if let Some(package) = &ready.package {
             let choice = Choice {
@@ -137,7 +163,7 @@ impl Plan {
                 selected: &self.selected,
                 exclusions: &self.exclusions,
             };
-            ready.infs = package::inspect(package, present, &choice)?;
+            ready.infs = package::inspect(package, present, &choice, limit)?;
         }
         Ok(())
     }
@@ -175,14 +201,14 @@ impl Plan {
 type OnProgress = Arc<dyn Fn(Progress) + Send + Sync>;
 
 /// Solo es un error si no se llegó a instalar nada; lo de cada actualización
-/// va en el informe. `cancel` solo cuenta hasta que se empieza a cambiar el
+/// va en el informe. `stop` solo cuenta hasta que se empieza a cambiar el
 /// sistema.
 pub async fn run(
     client: &catalog::Client,
     items: Vec<Item>,
     options: Options,
     exclusions: Exclusions,
-    mut cancel: watch::Receiver<bool>,
+    mut stop: watch::Receiver<Stop>,
     progress: impl Fn(Progress) + Send + Sync + 'static,
 ) -> Result<Report> {
     let progress: OnProgress = Arc::new(progress);
@@ -201,13 +227,30 @@ pub async fn run(
     let mut failed = Vec::new();
     for item in items {
         let id = item.offer.update_id.clone();
-        match prepare(client, item, &present, &plan, &mut cancel, &progress).await {
+        match prepare(client, item, &present, &plan, &mut stop, &progress).await {
             Ok(ready) => prepared.push(ready),
             Err(Error::Cancelled) => break,
-            Err(e) => failed.push(failure(id, e)),
+            Err(e) => {
+                progress(Progress {
+                    stage: Stage::Discarded,
+                    update_id: Some(id.clone()),
+                    done: 0,
+                    total: None,
+                });
+                failed.push(failure(id, e));
+            }
         }
     }
-    let cancelled = *cancel.borrow();
+    let stop = stop.borrow().clone();
+    let cancelled = stop.all;
+    // Pudo pedirse justo cuando terminaba de comprobarse.
+    prepared.retain(|ready| {
+        let id = &ready.item.offer.update_id;
+        let reason = stop.reason(id);
+        let keep = reason.is_none();
+        failed.extend(reason.map(|e| failure(id.clone(), e)));
+        keep
+    });
     blocking(move || {
         let result = if cancelled {
             Err(Error::Cancelled)
@@ -230,7 +273,7 @@ pub async fn check(
     dir: &Path,
 ) -> Result<Vec<(String, Result<Vec<Ready>>)>> {
     let silent: OnProgress = Arc::new(|_| {});
-    let (_sender, mut cancel) = watch::channel(false);
+    let (_sender, mut stop) = watch::channel(Stop::default());
     let plan = Arc::new(Plan {
         options: Options {
             restore_point: false,
@@ -245,7 +288,7 @@ pub async fn check(
     let mut results = Vec::new();
     for item in items {
         let title = item.offer.title.clone();
-        let ready = prepare(client, item, &present, &plan, &mut cancel, &silent).await;
+        let ready = prepare(client, item, &present, &plan, &mut stop, &silent).await;
         results.push((title, ready.map(|r| r.infs)));
     }
     Ok(results)
@@ -287,11 +330,11 @@ async fn prepare(
     item: Item,
     present: &Arc<Vec<Device>>,
     plan: &Arc<Plan>,
-    cancel: &mut watch::Receiver<bool>,
+    stop: &mut watch::Receiver<Stop>,
     progress: &OnProgress,
 ) -> Result<Prepared> {
-    if *cancel.borrow() {
-        return Err(Error::Cancelled);
+    if let Some(reason) = stop.borrow().reason(&item.offer.update_id) {
+        return Err(reason);
     }
     plan.targets(&item, present)?;
     let mut ready = Prepared {
@@ -322,27 +365,43 @@ async fn prepare(
     };
     let cabs = tokio::select! {
         cabs = client.download(&offer.update_id, &plan.downloads, &on_bytes) => cabs?,
-        () = cancelled(cancel) => return Err(Error::Cancelled),
+        reason = stopped(stop, &offer.update_id) => return Err(reason),
     };
     step(Stage::Verifying, 0, None);
-    let package = plan.downloads.join(&offer.update_id);
+    tracing::info!(title = offer.title, "comprobando el paquete");
+    let id = offer.update_id.clone();
+    let package = plan.downloads.join(&id);
+    let limit = Arc::new(Limit::new(VERIFY_LIMIT));
+    let inner = Arc::clone(&limit);
     let (plan, present) = (Arc::clone(plan), Arc::clone(present));
-    blocking(move || {
+    let work = blocking(move || {
         for cab in &cabs {
             // Cada uno en su carpeta: pueden repetir nombres de archivo.
-            package::extract(cab, &cab.with_extension(""))?;
+            package::extract(cab, &cab.with_extension(""), &inner)?;
         }
         ready.package = Some(package);
-        plan.inspect(&mut ready, &present)?;
+        plan.inspect(&mut ready, &present, &inner)?;
         Ok(ready)
-    })
-    .await
+    });
+    // Si Windows no responde, su hilo se queda solo: lo que hacía era leer.
+    let reason = tokio::select! {
+        ready = work => return ready,
+        reason = stopped(stop, &id) => reason,
+        () = tokio::time::sleep(VERIFY_LIMIT) => Error::TimedOut,
+    };
+    limit.stop();
+    Err(reason)
 }
 
-/// Termina cuando se cancela; si ya nadie puede cancelar, nunca.
-async fn cancelled(cancel: &mut watch::Receiver<bool>) {
-    if cancel.wait_for(|cancel| *cancel).await.is_err() {
-        std::future::pending::<()>().await;
+/// Termina cuando se cancela o se salta; si ya nadie puede pedirlo, nunca.
+async fn stopped(stop: &mut watch::Receiver<Stop>, update_id: &str) -> Error {
+    loop {
+        if let Some(reason) = stop.borrow_and_update().reason(update_id) {
+            return reason;
+        }
+        if stop.changed().await.is_err() {
+            std::future::pending::<()>().await;
+        }
     }
 }
 
@@ -365,9 +424,13 @@ fn change(
     let mut present = devices::list_present()?;
     let mut valid = Vec::new();
     for mut ready in prepared {
-        match plan.inspect(&mut ready, &present) {
+        match plan.inspect(&mut ready, &present, &Limit::new(VERIFY_LIMIT)) {
             Ok(()) => valid.push(ready),
-            Err(e) => items.push(failure(ready.item.offer.update_id, e)),
+            Err(e) => {
+                let id = ready.item.offer.update_id;
+                step(Stage::Discarded, Some(&id), 0, None);
+                items.push(failure(id, e));
+            }
         }
     }
     if valid.is_empty() {
@@ -420,7 +483,7 @@ fn change(
             continue;
         }
         // Las anteriores pudieron cambiar lo que haría esta.
-        if let Err(e) = plan.inspect(&mut ready, &present) {
+        if let Err(e) = plan.inspect(&mut ready, &present, &Limit::new(VERIFY_LIMIT)) {
             items.push(failure(offer.update_id, e));
             continue;
         }
@@ -694,6 +757,18 @@ mod tests {
             selected: selected.iter().map(|s| (*s).to_owned()).collect(),
             downloads: PathBuf::new(),
         }
+    }
+
+    #[tokio::test]
+    async fn saltar_una_no_detiene_a_las_demas() {
+        let (sender, mut stop) = watch::channel(Stop::default());
+        sender.send_modify(|s| s.skip.extend(["1".to_owned()]));
+        assert!(matches!(stopped(&mut stop, "1").await, Error::Skipped));
+        assert!(stop.borrow().reason("2").is_none());
+        let waiting = tokio::time::timeout(Duration::from_millis(50), stopped(&mut stop, "2"));
+        assert!(waiting.await.is_err());
+        sender.send_modify(|s| s.all = true);
+        assert!(matches!(stopped(&mut stop, "2").await, Error::Cancelled));
     }
 
     #[test]

@@ -65,6 +65,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::delete_backup,
             commands::install_drivers,
             commands::cancel_install,
+            commands::skip_install,
             commands::list_history,
             commands::revert_update,
             commands::restart_windows,

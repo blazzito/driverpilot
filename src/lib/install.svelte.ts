@@ -25,6 +25,10 @@ class Install {
 
   running = $state(false);
   cancelling = $state(false);
+  /** Las que se pidió saltar. */
+  readonly skipped = new SvelteSet<string>();
+  /** Segundos que lleva el paso actual. */
+  waited = $state(0);
   jobs = $state.raw<Job[]>([]);
   /** Lo último que se supo de cada una. */
   readonly steps = new SvelteMap<string, InstallProgress>();
@@ -53,10 +57,19 @@ class Install {
     this.cancelling = false;
     this.jobs = jobsOf(chosen);
     this.steps.clear();
+    this.skipped.clear();
+    this.waited = 0;
+    let since = Date.now();
+    const clock = setInterval(() => (this.waited = Math.round((Date.now() - since) / 1000)), 1000);
     this.common = this.report = this.error = null;
     let stop = (): void => {};
     try {
       stop = await api.onInstallProgress((progress) => {
+        const last = progress.updateId === null ? this.common : this.steps.get(progress.updateId);
+        if (last?.stage !== progress.stage || this.current !== progress.updateId) {
+          since = Date.now();
+          this.waited = 0;
+        }
         this.current = progress.updateId;
         if (progress.updateId === null) {
           this.common = progress;
@@ -76,6 +89,7 @@ class Install {
       this.error = toCommandError(e);
     } finally {
       stop();
+      clearInterval(clock);
       this.common = null;
       this.running = false;
     }
@@ -85,6 +99,12 @@ class Install {
   async cancel(): Promise<void> {
     this.cancelling = true;
     await api.cancelInstall().catch(() => (this.cancelling = false));
+  }
+
+  /** Deja una sin instalar y sigue con las demás. */
+  async skip(updateId: string): Promise<void> {
+    this.skipped.add(updateId);
+    await api.skipInstall(updateId).catch(() => this.skipped.delete(updateId));
   }
 
   dismiss(): void {

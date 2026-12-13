@@ -27,6 +27,7 @@ fn main() {
         "delete_backup",
         "install_drivers",
         "cancel_install",
+        "skip_install",
         "list_history",
         "revert_update",
         "restart_windows",

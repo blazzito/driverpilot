@@ -70,6 +70,10 @@ pub enum Error {
     AffectsOthers(String),
     #[error("Cancelado")]
     Cancelled,
+    #[error("Omitido")]
+    Skipped,
+    #[error("La comprobación del paquete superó el tiempo máximo")]
+    TimedOut,
     #[error("Windows no pudo instalar el driver: {0}")]
     Install(#[source] windows::core::Error),
     #[error("Windows no pudo reiniciar (código {0})")]
@@ -127,6 +131,8 @@ impl Error {
             Self::SharedWithExcluded => "sharedWithExcluded",
             Self::AffectsOthers(_) => "affectsOthers",
             Self::Cancelled => "cancelled",
+            Self::Skipped => "skipped",
+            Self::TimedOut => "timedOut",
             Self::Install(_) | Self::WuInstall(_) | Self::WuInstallResult(_) => "install",
             Self::Restart(_) => "restart",
             Self::Uninstall(_) => "uninstall",

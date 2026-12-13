@@ -102,7 +102,7 @@ export interface Exclusions {
 }
 
 export interface InstallProgress {
-  stage: "downloading" | "verifying" | "restorePoint" | "backup" | "installing" | "reverting";
+  stage: "downloading" | "verifying" | "discarded" | "restorePoint" | "backup" | "installing" | "reverting";
   /** `null` si es de todas. */
   updateId: string | null;
   done: number;
@@ -236,6 +236,7 @@ export const api = {
     invoke<Reverted>("revert_update", { key, options }),
   restartWindows: () => invoke<void>("restart_windows"),
   cancelInstall: () => invoke<void>("cancel_install"),
+  skipInstall: (updateId: string) => invoke<void>("skip_install", { updateId }),
   onInstallProgress: (handler: (progress: InstallProgress) => void): Promise<UnlistenFn> =>
     listen<InstallProgress>("install-progress", (e) => handler(e.payload)),
   checkAppUpdate: () => invoke<AppUpdate | null>("check_app_update"),
