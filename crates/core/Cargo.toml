@@ -1,0 +1,23 @@
+[package]
+name = "driverpilot-core"
+description = "Lógica de DriverPilot, sin interfaz"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# Misma versión que ya trae Tauri (0.62): no se duplica.
+windows = { version = "0.62", features = [
+    "Win32_Devices_DeviceAndDriverInstallation", # SetupAPI y CfgMgr32
+    "Win32_Devices_Properties",                  # DEVPKEY_*
+    "Win32_Foundation",
+] }
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -1,0 +1,22 @@
+[package]
+name = "driverpilot"
+description = "Actualizador de drivers para Windows"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+driverpilot-core = { path = "../crates/core" }
+serde.workspace = true
+tauri = { version = "2", features = [] }
+# Una sola instancia: dos a la vez podrían instalar drivers en paralelo.
+tauri-plugin-single-instance = "2"
+tracing.workspace = true
+tracing-appender = "0.2"
+tracing-subscriber = "0.3"

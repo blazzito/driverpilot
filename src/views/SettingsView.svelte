@@ -1,0 +1,25 @@
+<script lang="ts">
+  import { prefs, setLanguage, setTheme, tr } from "../lib/prefs.svelte";
+  import Segmented from "../lib/Segmented.svelte";
+
+  const themes = $derived([
+    { id: "system" as const, text: tr("Según Windows", "Match Windows") },
+    { id: "light" as const, text: tr("Claro", "Light") },
+    { id: "dark" as const, text: tr("Oscuro", "Dark") },
+  ]);
+  const languages = [
+    { id: "es", text: "Español" },
+    { id: "en", text: "English" },
+  ] as const;
+</script>
+
+<div class="mx-5 max-w-2xl rounded-lg border border-line bg-surface">
+  <div class="flex items-center justify-between gap-4 p-4">
+    <span class="font-medium">{tr("Tema", "Theme")}</span>
+    <Segmented label={tr("Tema", "Theme")} options={themes} value={prefs.theme} onchange={setTheme} />
+  </div>
+  <div class="flex items-center justify-between gap-4 border-t border-line p-4">
+    <span class="font-medium">{tr("Idioma", "Language")}</span>
+    <Segmented label={tr("Idioma", "Language")} options={languages} value={prefs.language} onchange={setLanguage} />
+  </div>
+</div>

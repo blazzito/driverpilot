@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+/* Misma familia visual que Mixer: paleta, espaciado y barra de título. Sin
+   fuentes remotas. Tailwind usa estas variables, así que cambiar de tema es
+   cambiar sus valores. */
+:root {
+  --window: #1b1f24;
+  --surface: #242a31;
+  --surface-2: #1f242a;
+  --text: #e6e9ee;
+  --muted: #98a2b1;
+  --line: #323a44;
+  --line-strong: #46505c;
+  --accent: #6b7cff;
+  --accent-text: #a3adff;
+  --on-accent: #0d1020;
+  --ok: #2dd4a8;
+  --warn: #f6c56b;
+  --bad: #ff8a8a;
+  --hover: rgb(255 255 255 / 0.05);
+  --press: rgb(255 255 255 / 0.1);
+  --glass: rgb(27 31 36 / 0.72);
+  /* Cuánto del color de la categoría lleva el texto: puro en oscuro,
+     oscurecido en claro para que se lea sobre blanco. */
+  --cat-mix: 100%;
+
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --window: #e3e6ea;
+  --surface: #ffffff;
+  --surface-2: #f7f8fa;
+  --text: #1b1f24;
+  --muted: #5b6472;
+  --line: #dde1e6;
+  --line-strong: #c3c9d1;
+  --accent: #5666f0;
+  --accent-text: #3f4fd6;
+  --on-accent: #ffffff;
+  --ok: #0a7a5b;
+  --warn: #8a5800;
+  --bad: #c62828;
+  --hover: rgb(0 0 0 / 0.04);
+  --press: rgb(0 0 0 / 0.08);
+  --glass: rgb(221 225 231 / 0.86);
+  --cat-mix: 55%;
+
+  color-scheme: light;
+}
+
+@theme inline {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --color-window: var(--window);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-on-accent: var(--on-accent);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-hover: var(--hover);
+  --color-press: var(--press);
+}
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
+  body {
+    overflow: hidden;
+    /* Sólido salvo con Mica (Windows 11): ver lib/mica.ts. */
+    background: var(--window);
+    color: var(--text);
+    font-size: 14px;
+    user-select: none;
+  }
+
+  :root[data-mica] body {
+    background: var(--glass);
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border-radius: 4px;
+    background: var(--line-strong);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

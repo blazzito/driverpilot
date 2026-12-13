@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Solo los comandos propios y escuchar sus eventos. Sin fs, shell, http ni opener.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-list-devices",
+    "allow-set-theme",
+    "allow-window-ready",
+    "allow-window-minimize",
+    "allow-window-toggle-maximize",
+    "allow-window-is-maximized",
+    "allow-window-start-drag",
+    "allow-window-close"
+  ]
+}
