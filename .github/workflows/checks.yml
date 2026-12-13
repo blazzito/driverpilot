@@ -1,0 +1,64 @@
+# Comprobaciones de cada push y pull request: lo mismo que se corre a mano
+# antes de publicar. No instala ningún driver ni cambia servicios.
+name: Comprobaciones
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Solo lectura del repositorio: no publica ni escribe nada.
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy,rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit,cargo-deny
+
+      # La app necesita la interfaz compilada, también en debug.
+      - name: Interfaz (svelte-check, tsc y compilación)
+        run: |
+          npm ci
+          npm run check
+          npm run build
+
+      - name: npm audit
+        run: npm audit
+
+      - name: Rust (formato, clippy y pruebas)
+        shell: bash
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+
+      - name: Auditoría de dependencias
+        shell: bash
+        run: |
+          cargo audit
+          cargo deny check

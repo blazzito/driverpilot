@@ -36,7 +36,7 @@
     "publisher": "DriverPilot",
     "shortDescription": "Actualizador de drivers para Windows",
     "windows": {
-      "nsis": { "installMode": "perMachine", "languages": ["Spanish"] }
+      "nsis": { "installMode": "perMachine", "languages": ["Spanish", "English"] }
     },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"]
   }

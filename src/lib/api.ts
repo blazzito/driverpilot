@@ -102,7 +102,7 @@ export interface Exclusions {
 }
 
 export interface InstallProgress {
-  stage: "downloading" | "verifying" | "restorePoint" | "backup" | "installing";
+  stage: "downloading" | "verifying" | "restorePoint" | "backup" | "installing" | "reverting";
   /** `null` si es de todas. */
   updateId: string | null;
   done: number;
@@ -128,6 +128,37 @@ export interface InstallOptions {
   restorePoint: boolean;
   restorePointName: string;
   enableWindowsUpdate: boolean;
+}
+
+export interface DriverVersion {
+  provider: string | null;
+  version: string | null;
+  /** `AAAA-MM-DD` */
+  date: string | null;
+  infName: string | null;
+}
+
+export interface HistoryEntry {
+  /** UTC, `AAAA-MM-DDTHH:MM:SSZ` */
+  date: string;
+  source: Source;
+  updateId: string;
+  title: string;
+  /** `started` y `reverting`: la app se cerró de golpe a mitad. */
+  state: "started" | "installed" | "failed" | "reverting" | "reverted";
+  reboot: boolean;
+  signer: string | null;
+  backupId: string | null;
+  restorePoint: number | null;
+  changes: { instanceId: string; name: string; before: DriverVersion | null; after: DriverVersion | null }[];
+  /** UTC */
+  reverted: string | null;
+}
+
+export interface Reverted {
+  reboot: boolean;
+  /** Aviso nuevo del dispositivo (código CM_PROB_*). */
+  problem: number | null;
 }
 
 export interface RestorePoint {
@@ -194,6 +225,10 @@ export const api = {
     listen<CatalogProgress>("catalog-progress", (e) => handler(e.payload)),
   installDrivers: (items: { offer: DriverOffer; deviceIds: string[] }[], options: InstallOptions) =>
     invoke<InstallReport>("install_drivers", { items, options }),
+  listHistory: () => invoke<HistoryEntry[]>("list_history"),
+  revertUpdate: (key: { date: string; updateId: string }, options: { restorePoint: boolean; restorePointName: string }) =>
+    invoke<Reverted>("revert_update", { key, options }),
+  restartWindows: () => invoke<void>("restart_windows"),
   cancelInstall: () => invoke<void>("cancel_install"),
   onInstallProgress: (handler: (progress: InstallProgress) => void): Promise<UnlistenFn> =>
     listen<InstallProgress>("install-progress", (e) => handler(e.payload)),

@@ -57,7 +57,7 @@ pub struct Estimate {
 }
 
 /// `oem12.inf`. Es lo único que se pasa a `pnputil`.
-fn is_oem_inf(name: &str) -> bool {
+pub(crate) fn is_oem_inf(name: &str) -> bool {
     name.strip_prefix("oem")
         .and_then(|rest| rest.strip_suffix(".inf"))
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
@@ -83,7 +83,7 @@ fn in_use(devices: &[Device]) -> BTreeMap<String, (&Device, Vec<String>)> {
 }
 
 /// El `.inf` original en el almacén de drivers de Windows.
-fn stored_inf(inf: &str) -> Result<PathBuf> {
+pub(crate) fn stored_inf(inf: &str) -> Result<PathBuf> {
     let mut buffer = [0u16; 1024];
     let mut length = 0;
     // SAFETY: las cadenas y el búfer viven durante la llamada.
@@ -245,6 +245,15 @@ pub fn list() -> Result<Vec<Backup>> {
         Some(root) => list_in(&root.join("backups")),
         None => Vec::new(),
     })
+}
+
+/// El `.inf` original de un driver respaldado, si sigue ahí.
+pub(crate) fn find(root: &Path, id: &str, inf: &str) -> Option<PathBuf> {
+    let root = root.join("backups");
+    let backup = list_in(&root).into_iter().find(|b| b.id == id)?;
+    let driver = backup.drivers.iter().find(|d| d.inf_name == inf)?;
+    let path = root.join(id).join(inf).join(&driver.original_inf);
+    path.is_file().then_some(path)
 }
 
 fn list_in(dir: &Path) -> Vec<Backup> {

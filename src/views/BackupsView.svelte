@@ -3,6 +3,7 @@
   import { api, toCommandError, type Backup } from "../lib/api";
   import Confirm from "../lib/Confirm.svelte";
   import { errorText } from "../lib/errors";
+  import History from "../lib/History.svelte";
   import Icon from "../lib/Icon.svelte";
   import { install } from "../lib/install.svelte";
   import { formatDate, formatDateTime, formatSize, tr } from "../lib/prefs.svelte";
@@ -57,6 +58,8 @@
       </div>
     </div>
   {/if}
+
+  <History />
 
   <section class="max-w-3xl overflow-hidden rounded-lg border border-line bg-surface">
     <div class="flex items-center gap-3 px-4 py-3">
@@ -207,6 +210,6 @@
 {:else if question?.kind === "delete"}
   {@const backup = question.backup}
   <Confirm title={tr("¿Borrar este respaldo?", "Delete this backup?")} action={tr("Borrar", "Delete")} danger onconfirm={() => safety.deleteBackup(backup.id)} onclose={() => (question = null)}>
-    {tr(`Es del ${formatDateTime(backup.created)} y ocupa ${formatSize(backup.size)}. No se puede recuperar.`, `It's from ${formatDateTime(backup.created)} and takes ${formatSize(backup.size)}. It can't be recovered.`)}
+    {tr(`Es del ${formatDateTime(backup.created)} y ocupa ${formatSize(backup.size)}. No se puede recuperar. Las actualizaciones que lo usan quizá no se puedan revertir.`, `It's from ${formatDateTime(backup.created)} and takes ${formatSize(backup.size)}. It can't be recovered. Updates that rely on it may no longer be revertible.`)}
   </Confirm>
 {/if}

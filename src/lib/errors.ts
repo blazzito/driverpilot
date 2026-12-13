@@ -52,6 +52,18 @@ export function errorText(error: CommandError): string {
       return tr("Cancelaste antes de empezar a instalar. Tus drivers siguen igual.", "You cancelled before anything was installed. Your drivers are unchanged.");
     case "install":
       return tr("Windows no pudo instalar el driver.", "Windows couldn't install the driver.");
+    case "uninstall":
+      return tr("Windows no pudo quitar el driver nuevo.", "Windows couldn't remove the new driver.");
+    case "changedSince":
+      return tr("Este dispositivo cambió de driver después de esa actualización, así que no se tocó nada.", "This device's driver changed after that update, so nothing was touched.");
+    case "deviceMissing":
+      return tr("El dispositivo no está conectado. Conéctalo y vuelve a intentarlo.", "The device isn't connected. Connect it and try again.");
+    case "previousMissing":
+      return tr("No queda copia del driver anterior, así que no se quitó el nuevo. Puedes usar el punto de restauración.", "There's no copy of the previous driver left, so the new one wasn't removed. You can use the restore point.");
+    case "otherDriver":
+      return tr("Se quitó el driver nuevo, pero Windows puso otro distinto del anterior. Puedes usar el punto de restauración.", "The new driver was removed, but Windows picked one that isn't the previous one. You can use the restore point.");
+    case "restart":
+      return tr("Windows no pudo reiniciar. Hazlo desde el menú Inicio.", "Windows couldn't restart. Do it from the Start menu.");
     case "notApplied":
       return tr("Windows prefirió el driver que ya tenías. No cambió nada.", "Windows preferred the driver you already had. Nothing changed.");
     case "wuBusy":

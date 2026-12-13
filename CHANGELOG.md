@@ -1,0 +1,23 @@
+# Novedades de DriverPilot
+
+Cada sección es una versión. `scripts/release.ps1` la publica como notas del
+release, en español y en inglés.
+
+## 0.1.0
+
+Primera versión pública, **de prueba**. Hasta ahora se ha usado en un solo PC,
+así que deja activado el punto de restauración y actualiza pocos drivers a la vez.
+
+- Busca drivers en Windows Update y en el Catalog de Microsoft, y los compara
+  con los instalados. La primera búsqueda puede tardar más de 10 minutos.
+- Instala solo lo que marcas, después de comprobar el origen, la firma y que
+  Windows no vaya a cambiar ningún otro dispositivo.
+- Antes de instalar crea un punto de restauración y respalda los drivers
+  actuales. Desde el historial se puede volver al driver anterior.
+- Si Windows Update está deshabilitado, lo activa solo con tu permiso y lo deja
+  como estaba.
+- Botón para reiniciar el PC cuando haga falta.
+- Gráficos y audio HDMI de NVIDIA, firmware y BIOS vienen excluidos.
+
+El instalador no está firmado: si Windows muestra un aviso, elige **Más
+información → Ejecutar de todas formas**.

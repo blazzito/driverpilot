@@ -2,7 +2,7 @@
 //! `cargo run -p driverpilot-core --example probe -- <opción>`
 //!
 //! Solo leen: `devices`, `wu-status`, `wu-search`, `catalog [memoria.json]`,
-//! `check <carpeta> [memoria.json]` (descarga y comprueba), `restore-status`, `backup-estimate`, `backups`.
+//! `check <carpeta> [memoria.json]` (descarga y comprueba), `revert-check`, `restore-status`, `backup-estimate`, `backups`.
 //! Cambian el sistema y piden administrador: `restore-create`, `backup-create`,
 //! `backup-delete <id>`.
 
@@ -55,6 +55,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .collect();
             lines.join("\n")
         }
+        Some("revert-check") => installer::history::list()?
+            .iter()
+            .map(|e| format!("{}: {:?}", e.title, installer::revert::check(e)))
+            .collect::<Vec<_>>()
+            .join("\n"),
         Some("restore-status") => serde_json::to_string_pretty(&restore::status())?,
         Some("restore-create") => {
             serde_json::to_string_pretty(&restore::create("DriverPilot: prueba")?)?

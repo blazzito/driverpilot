@@ -6,6 +6,7 @@
   import Icon from "./Icon.svelte";
   import { install } from "./install.svelte";
   import { formatSize, tr } from "./prefs.svelte";
+  import Restart from "./Restart.svelte";
 
   const results = $derived(new Map(install.report?.items.map((i) => [i.updateId, i])));
   const failed = $derived(install.report?.items.filter((i) => i.error !== null).length ?? 0);
@@ -117,11 +118,7 @@
       </ul>
     {/if}
 
-    {#if install.report?.reboot}
-      <p class="flex gap-2.5 border-t border-line px-4 py-3 text-[13px]">
-        <span class="text-warn"><Icon name="warning" /></span>{tr("Reinicia el PC cuando puedas para terminar de aplicar los cambios.", "Restart your PC when you can to finish applying the changes.")}
-      </p>
-    {/if}
+    {#if install.report?.reboot}<Restart />{/if}
     {#if install.report?.serviceError}
       <p class="flex gap-2.5 border-t border-line px-4 py-3 text-[13px]">
         <span class="text-bad"><Icon name="warning" /></span>{errorText(install.report.serviceError)}

@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use driverpilot_core::installer::watch;
+use driverpilot_core::installer::{history, revert, watch};
 use driverpilot_core::model::{
     CatalogResult, Device, DriverOffer, Proposal, WuSearchResult, WuStatus,
 };
@@ -192,6 +192,31 @@ pub async fn install_drivers(
 #[tauri::command]
 pub fn cancel_install(state: State<'_, AppState>) {
     state.cancel_install.send_replace(true);
+}
+
+#[tauri::command]
+pub async fn list_history() -> Result<Vec<history::Entry>, CommandError> {
+    blocking("list_history", history::list).await
+}
+
+/// Deshace una actualización del historial. Avisa con `install-progress`.
+#[tauri::command]
+pub async fn revert_update(
+    window: WebviewWindow,
+    key: history::Key,
+    options: revert::Options,
+) -> Result<revert::Reverted, CommandError> {
+    blocking("revert_update", move || {
+        revert::run(&key, &options, |p| {
+            let _ = window.emit(INSTALL_PROGRESS, p);
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn restart_windows() -> Result<(), CommandError> {
+    blocking("restart_windows", safety::restart).await
 }
 
 #[tauri::command]

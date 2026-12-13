@@ -61,6 +61,22 @@ pub fn open_system_protection() -> Result<()> {
         .map_err(|e| Error::io("abrir Protección del sistema", e))
 }
 
+/// Reinicia Windows. Sin forzar: una aplicación con cambios sin guardar puede
+/// detenerlo.
+pub fn restart() -> Result<()> {
+    if super::in_progress() {
+        return Err(Error::Busy);
+    }
+    tracing::info!("reinicio pedido por el usuario");
+    match run(
+        "shutdown.exe",
+        &["/r".as_ref(), "/t".as_ref(), "0".as_ref()],
+    )? {
+        0 => Ok(()),
+        code => Err(Error::Restart(code)),
+    }
+}
+
 /// Ejecuta un programa de `System32` sin ventana y devuelve su código de
 /// salida. Sus mensajes salen en el idioma de Windows: no se interpretan.
 pub fn run(program: &str, args: &[&OsStr]) -> Result<i32> {

@@ -4,9 +4,10 @@
 use std::path::Path;
 
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
-    DI_ENUMSINGLEINF, DI_FLAGSEX_ALLOWEXCLUDEDDRVS, DIINSTALLDRIVER_FLAGS, DiInstallDriverW,
-    HDEVINFO, SP_DEVINFO_DATA, SP_DEVINSTALL_PARAMS_W, SP_DRVINFO_DATA_V2_W, SP_DRVINSTALL_PARAMS,
-    SP_INF_SIGNER_INFO_V2_W, SPDIT_COMPATDRIVER, SetupDiBuildDriverInfoList,
+    DI_ENUMSINGLEINF, DI_FLAGSEX_ALLOWEXCLUDEDDRVS, DIINSTALLDRIVER_FLAGS, DIUNINSTALLDRIVER_FLAGS,
+    DiInstallDriverW, DiUninstallDriverW, HDEVINFO, SP_COPY_STYLE, SP_DEVINFO_DATA,
+    SP_DEVINSTALL_PARAMS_W, SP_DRVINFO_DATA_V2_W, SP_DRVINSTALL_PARAMS, SP_INF_SIGNER_INFO_V2_W,
+    SPDIT_COMPATDRIVER, SPOST_PATH, SetupCopyOEMInfW, SetupDiBuildDriverInfoList,
     SetupDiCreateDeviceInfoList, SetupDiDestroyDeviceInfoList, SetupDiEnumDriverInfoW,
     SetupDiGetDeviceInstallParamsW, SetupDiGetDriverInstallParamsW, SetupDiGetINFClassW,
     SetupDiOpenDeviceInfoW, SetupDiSetDeviceInstallParamsW, SetupVerifyInfFileW,
@@ -21,6 +22,7 @@ use windows::core::{BOOL, GUID, HRESULT, HSTRING, PCWSTR};
 
 use crate::devices::decode;
 use crate::error::{Error, Result};
+use crate::safety::backup;
 
 /// Comprueba la firma digital de un archivo.
 pub fn verify_signature(file: &Path) -> Result<()> {
@@ -211,6 +213,44 @@ pub fn install(inf: &Path) -> Result<bool> {
             Error::Install(e)
         }
     })?;
+    Ok(reboot.as_bool())
+}
+
+/// Añade el driver al almacén de Windows sin ponérselo a ningún dispositivo. Si
+/// ya estaba, no pasa nada.
+pub fn stage(inf: &Path) -> Result<()> {
+    let inf = HSTRING::from(inf);
+    // SAFETY: las cadenas viven durante la llamada y no se pide el nombre nuevo.
+    unsafe {
+        SetupCopyOEMInfW(
+            &inf,
+            PCWSTR::null(),
+            SPOST_PATH,
+            SP_COPY_STYLE(0),
+            None,
+            None,
+            None,
+        )
+    }
+    .map_err(Error::Install)
+}
+
+/// Quita un driver de fabricante (`oem12.inf`) de los dispositivos que lo usan,
+/// que pasan al mejor de los que quedan, y del almacén. Devuelve si hace falta
+/// reiniciar.
+pub fn uninstall(inf: &str) -> Result<bool> {
+    let path = backup::stored_inf(inf)?;
+    let mut reboot = BOOL::default();
+    // SAFETY: la ruta y `reboot` viven durante la llamada. Sin ventana dueña.
+    unsafe {
+        DiUninstallDriverW(
+            None,
+            &HSTRING::from(path.as_path()),
+            DIUNINSTALLDRIVER_FLAGS(0),
+            Some(&mut reboot),
+        )
+    }
+    .map_err(Error::Uninstall)?;
     Ok(reboot.as_bool())
 }
 

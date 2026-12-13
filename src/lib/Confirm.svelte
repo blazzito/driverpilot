@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Confirmación antes de cambiar algo. El foco empieza en Cancelar.
+  // Confirmación antes de cambiar algo. El foco nunca empieza en la acción.
   import type { Snippet } from "svelte";
   import { tr } from "./prefs.svelte";
 

@@ -6,6 +6,7 @@
 
 pub mod history;
 mod package;
+pub mod revert;
 mod setup;
 
 use std::collections::HashSet;
@@ -52,6 +53,7 @@ pub enum Stage {
     RestorePoint,
     Backup,
     Installing,
+    Reverting,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -433,6 +435,7 @@ fn change(
             backup_id: backup_id.clone(),
             restore_point,
             changes: Vec::new(),
+            reverted: None,
         };
         // Si no se puede anotar, tampoco se instala: no habría cómo revertir.
         items.push(match log.start(entry) {
@@ -515,7 +518,7 @@ fn install_one(ready: &Prepared, present: &mut Vec<Device>, log: &mut Log) -> It
         .collect();
     let after = settled(&wanted, error.is_none() && !reboot);
     let outcome = match &after {
-        Some(after) => compare(&ready.item, present, after),
+        Some(after) => compare(&ready.item.device_ids, present, after),
         None => Outcome::default(),
     };
     // Windows puede decir que sí y dejar el de antes: manda lo que tienen los
@@ -593,10 +596,10 @@ struct Outcome {
     problem: Option<u32>,
 }
 
-fn compare(item: &Item, before: &[Device], after: &[Device]) -> Outcome {
+fn compare(chosen_ids: &[String], before: &[Device], after: &[Device]) -> Outcome {
     let mut outcome = Outcome::default();
     for old in before {
-        let chosen = item.device_ids.contains(&old.instance_id);
+        let chosen = chosen_ids.contains(&old.instance_id);
         let Some(new) = after.iter().find(|d| d.instance_id == old.instance_id) else {
             outcome.missing |= chosen;
             continue;
@@ -744,14 +747,14 @@ mod tests {
         let mut after = vec![device("a", "x", "2.0"), device("b", "y", "1.0")];
         after[0].problem = Some(10);
 
-        let a = compare(&item(&["a"]), &before, &after);
+        let a = compare(&["a".into()], &before, &after);
         assert!(a.applied && !a.missing);
         assert_eq!(a.problem, Some(10));
         assert_eq!(a.changes.len(), 1);
         // Cambió otro, no el elegido: se anota igual, pero no cuenta como hecho.
-        let b = compare(&item(&["b"]), &before, &after);
+        let b = compare(&["b".into()], &before, &after);
         assert!(!b.applied && !b.missing);
         assert_eq!(b.changes.len(), 1);
-        assert!(compare(&item(&["c"]), &before, &after).missing);
+        assert!(compare(&["c".into()], &before, &after).missing);
     }
 }

@@ -72,6 +72,18 @@ pub enum Error {
     Cancelled,
     #[error("Windows no pudo instalar el driver: {0}")]
     Install(#[source] windows::core::Error),
+    #[error("Windows no pudo reiniciar (código {0})")]
+    Restart(i32),
+    #[error("Windows no pudo quitar el driver: {0}")]
+    Uninstall(#[source] windows::core::Error),
+    #[error("«{0}» cambió de driver después de esa actualización")]
+    ChangedSince(String),
+    #[error("El dispositivo no está conectado")]
+    DeviceMissing,
+    #[error("No queda copia del driver anterior de «{0}»")]
+    PreviousMissing(String),
+    #[error("Windows eligió otro driver en vez del anterior")]
+    OtherDriver,
     #[error("Windows dejó el driver que había")]
     NotApplied,
     #[error("Windows Update no pudo instalar el driver: {0}")]
@@ -116,6 +128,12 @@ impl Error {
             Self::AffectsOthers(_) => "affectsOthers",
             Self::Cancelled => "cancelled",
             Self::Install(_) | Self::WuInstall(_) | Self::WuInstallResult(_) => "install",
+            Self::Restart(_) => "restart",
+            Self::Uninstall(_) => "uninstall",
+            Self::ChangedSince(_) => "changedSince",
+            Self::DeviceMissing => "deviceMissing",
+            Self::PreviousMissing(_) => "previousMissing",
+            Self::OtherDriver => "otherDriver",
             Self::NotApplied => "notApplied",
             Self::WuBusy => "wuBusy",
             Self::WuLicense => "wuLicense",

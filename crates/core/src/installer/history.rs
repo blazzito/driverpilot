@@ -18,6 +18,9 @@ pub enum State {
     Started,
     Installed,
     Failed,
+    /// Si se queda así, la app se cerró de golpe al revertir.
+    Reverting,
+    Reverted,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,6 +58,23 @@ pub struct Entry {
     pub backup_id: Option<String>,
     pub restore_point: Option<u32>,
     pub changes: Vec<Change>,
+    /// Cuándo se deshizo, en UTC.
+    #[serde(default)]
+    pub reverted: Option<String>,
+}
+
+/// Lo que distingue una anotación de las demás.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Key {
+    pub date: String,
+    pub update_id: String,
+}
+
+impl Key {
+    fn is(&self, entry: &Entry) -> bool {
+        self.date == entry.date && self.update_id == entry.update_id
+    }
 }
 
 /// Del más reciente al más antiguo.
@@ -104,6 +124,17 @@ impl<'a> Log<'a> {
         self.save()
     }
 
+    pub fn find(&self, key: &Key) -> Option<&Entry> {
+        self.entries.iter().find(|e| key.is(e))
+    }
+
+    pub fn edit(&mut self, key: &Key, edit: impl FnOnce(&mut Entry)) -> Result<()> {
+        if let Some(entry) = self.entries.iter_mut().find(|e| key.is(e)) {
+            edit(entry);
+        }
+        self.save()
+    }
+
     fn save(&self) -> Result<()> {
         serde_json::to_vec_pretty(&self.entries)
             .map_err(std::io::Error::other)
@@ -130,6 +161,7 @@ mod tests {
             backup_id: None,
             restore_point: Some(128),
             changes: vec![],
+            reverted: None,
         };
         let mut log = Log::open(&root).unwrap();
         log.start(entry.clone()).unwrap();
@@ -140,5 +172,18 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(again.entries.len(), 1);
         assert_eq!(again.entries[0].state, State::Installed);
+    }
+
+    #[test]
+    fn lee_las_anotaciones_anteriores_a_poder_revertir() {
+        let old = r#"{"date":"d","source":"catalog","updateId":"1","title":"t","state":"installed",
+            "reboot":true,"signer":null,"backupId":null,"restorePoint":129,"changes":[]}"#;
+        let entry: Entry = serde_json::from_str(old).unwrap();
+        assert_eq!(entry.reverted, None);
+        let key = |date: &str| Key {
+            date: date.into(),
+            update_id: "1".into(),
+        };
+        assert!(key("d").is(&entry) && !key("otra").is(&entry));
     }
 }

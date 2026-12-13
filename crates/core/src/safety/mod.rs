@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::ERROR_SHARING_VIOLATION;
 
-pub use system::{is_elevated, open_system_protection};
+pub use system::{is_elevated, open_system_protection, restart};
 
 use crate::error::{Error, Result};
 
