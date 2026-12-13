@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import type { Device } from "../lib/api";
   import { CATEGORIES } from "../lib/categories";
   import CategoryCard from "../lib/CategoryCard.svelte";
@@ -6,11 +7,17 @@
   import { tr } from "../lib/prefs.svelte";
   import { scan } from "../lib/scan.svelte";
   import Segmented from "../lib/Segmented.svelte";
+  import WuBanner from "../lib/WuBanner.svelte";
+  import WuOffers from "../lib/WuOffers.svelte";
 
   type Filter = "all" | "physical" | "problem";
 
   let filter = $state<Filter>("all");
   let query = $state("");
+
+  onMount(() => {
+    if (!scan.running) void scan.refreshStatus();
+  });
 
   const MATCH: Record<Filter, (d: Device) => boolean> = {
     all: () => true,
@@ -49,7 +56,7 @@
       <span class="text-bad"><Icon name="warning" size={18} /></span>
       <div>
         <p class="font-semibold">{tr("No se pudo leer la lista de dispositivos", "Could not read the device list")}</p>
-        <p class="mt-1 text-[13px] text-muted select-text">{scan.error}</p>
+        <p class="mt-1 text-[13px] text-muted select-text">{scan.error.detail}</p>
       </div>
     </div>
   {/if}
@@ -76,6 +83,7 @@
       <Icon name="scan" size={20} />{scan.running ? tr("Escaneando…", "Scanning…") : tr("Escanear", "Scan")}
     </button>
     {@render failure()}
+    {#if scan.wuStatus}<WuBanner status={scan.wuStatus} />{/if}
   </div>
 {:else}
   <div class="flex flex-none flex-wrap items-center gap-3 px-5 pb-4">
@@ -102,6 +110,8 @@
 
   <div class="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-5">
     {@render failure()}
+    {#if scan.wuStatus}<WuBanner status={scan.wuStatus} />{/if}
+    <WuOffers />
     {#each groups as group (group.category.id)}
       <CategoryCard category={group.category} devices={group.devices} />
     {:else}

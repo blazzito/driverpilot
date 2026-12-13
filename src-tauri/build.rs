@@ -13,6 +13,8 @@ fn main() {
     // la interfaz solo puede invocar los de capabilities/default.json.
     let commands = &[
         "list_devices",
+        "get_wu_status",
+        "search_windows_update",
         "set_theme",
         "window_ready",
         "window_minimize",

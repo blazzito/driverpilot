@@ -52,3 +52,67 @@ pub struct Device {
     /// Código `CM_PROB_*`, si Windows informa de un problema.
     pub problem: Option<u32>,
 }
+
+/// Driver que una fuente ofrece para este PC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriverOffer {
+    pub update_id: String,
+    pub revision: i32,
+    pub title: String,
+    pub model: Option<String>,
+    pub provider: Option<String>,
+    pub class: Option<String>,
+    /// Windows Update no informa la versión: se toma del título, si está.
+    pub version: Option<String>,
+    /// Fecha de DriverVer, `AAAA-MM-DD`.
+    pub date: Option<String>,
+    /// Descarga máxima, en bytes.
+    pub size: Option<u64>,
+    /// Windows la lista como opcional: no la instalaría por su cuenta.
+    pub optional: bool,
+    pub hardware_ids: Vec<String>,
+    /// `instance_id` de los dispositivos locales a los que corresponde.
+    pub device_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WuSearchResult {
+    pub offers: Vec<DriverOffer>,
+    /// Windows Update avisó de errores: puede faltar alguno.
+    pub partial: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StartType {
+    Automatic,
+    Manual,
+    Disabled,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WuState {
+    Active,
+    Paused,
+    Disabled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WuStatus {
+    pub state: WuState,
+    pub start_type: StartType,
+    pub running: bool,
+    /// Una directiva bloquea el acceso a Windows Update.
+    pub blocked_by_policy: bool,
+    /// Una directiva excluye los drivers (`ExcludeWUDriversInQualityUpdate`).
+    pub drivers_excluded: bool,
+    /// Servidor WSUS de una organización, si se usa en lugar de Microsoft.
+    pub wsus_server: Option<String>,
+    /// Fin de la pausa, en UTC (`AAAA-MM-DDTHH:MM:SSZ`).
+    pub paused_until: Option<String>,
+}

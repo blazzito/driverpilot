@@ -38,10 +38,50 @@ export interface Device {
   problem: number | null;
 }
 
+export interface DriverOffer {
+  updateId: string;
+  revision: number;
+  title: string;
+  model: string | null;
+  provider: string | null;
+  class: string | null;
+  version: string | null;
+  /** `AAAA-MM-DD` */
+  date: string | null;
+  size: number | null;
+  optional: boolean;
+  hardwareIds: string[];
+  deviceIds: string[];
+}
+
+export interface WuSearchResult {
+  offers: DriverOffer[];
+  partial: boolean;
+}
+
+export interface WuStatus {
+  state: "active" | "paused" | "disabled";
+  startType: "automatic" | "manual" | "disabled" | "other";
+  running: boolean;
+  blockedByPolicy: boolean;
+  driversExcluded: boolean;
+  wsusServer: string | null;
+  /** UTC, `AAAA-MM-DDTHH:MM:SSZ` */
+  pausedUntil: string | null;
+}
+
+/** Error de un comando de Rust. */
+export interface CommandError {
+  code: string;
+  detail: string;
+}
+
 export type ThemeChoice = "system" | "light" | "dark";
 
 export const api = {
   listDevices: () => invoke<Device[]>("list_devices"),
+  getWuStatus: () => invoke<WuStatus>("get_wu_status"),
+  searchWindowsUpdate: () => invoke<WuSearchResult>("search_windows_update"),
   setTheme: (theme: ThemeChoice) => invoke<void>("set_theme", { theme }),
   windowReady: () => invoke<void>("window_ready"),
   windowMinimize: () => invoke<void>("window_minimize"),
@@ -53,10 +93,10 @@ export const api = {
     listen<boolean>("window-maximized", (e) => handler(e.payload)),
 };
 
-/** Mensaje técnico de un error de Rust (`CommandError`) o de otro tipo. */
-export function errorDetail(error: unknown): string {
-  if (typeof error === "object" && error !== null && "detail" in error) {
-    return String(error.detail);
+/** Cualquier fallo de `invoke`, con la forma de `CommandError`. */
+export function toCommandError(error: unknown): CommandError {
+  if (typeof error === "object" && error !== null && "code" in error && "detail" in error) {
+    return { code: String(error.code), detail: String(error.detail) };
   }
-  return String(error);
+  return { code: "internal", detail: String(error) };
 }

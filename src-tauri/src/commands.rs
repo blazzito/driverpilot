@@ -1,7 +1,9 @@
 //! Lo que puede pedir la interfaz. Al añadir un comando, declararlo también
 //! en `build.rs`, `capabilities/default.json` y `main.rs`.
 
-use driverpilot_core::{devices, model::Device};
+use driverpilot_core::model::{Device, WuSearchResult, WuStatus};
+use driverpilot_core::sources::windows_update;
+use driverpilot_core::{devices, wu_service};
 use serde::{Deserialize, Serialize};
 use tauri::WebviewWindow;
 
@@ -13,19 +15,39 @@ pub struct CommandError {
     detail: String,
 }
 
+/// Ejecuta en un hilo aparte algo que bloquea, para no congelar la ventana.
+async fn blocking<T: Send + 'static>(
+    name: &'static str,
+    work: fn() -> driverpilot_core::Result<T>,
+) -> Result<T, CommandError> {
+    let result = match tauri::async_runtime::spawn_blocking(work).await {
+        Ok(Ok(value)) => return Ok(value),
+        Ok(Err(e)) => CommandError {
+            code: e.code(),
+            detail: e.to_string(),
+        },
+        Err(e) => CommandError {
+            code: "internal",
+            detail: e.to_string(),
+        },
+    };
+    tracing::error!(command = name, code = result.code, "{}", result.detail);
+    Err(result)
+}
+
 #[tauri::command]
 pub async fn list_devices() -> Result<Vec<Device>, CommandError> {
-    let result = tauri::async_runtime::spawn_blocking(devices::list_present)
-        .await
-        .map_err(|e| e.to_string())
-        .and_then(|r| r.map_err(|e| e.to_string()));
-    result.map_err(|detail| {
-        tracing::error!("list_devices: {detail}");
-        CommandError {
-            code: "devices",
-            detail,
-        }
-    })
+    blocking("list_devices", devices::list_present).await
+}
+
+#[tauri::command]
+pub async fn get_wu_status() -> Result<WuStatus, CommandError> {
+    blocking("get_wu_status", wu_service::status).await
+}
+
+#[tauri::command]
+pub async fn search_windows_update() -> Result<WuSearchResult, CommandError> {
+    blocking("search_windows_update", windows_update::search).await
 }
 
 #[derive(Deserialize)]

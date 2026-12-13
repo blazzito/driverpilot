@@ -30,6 +30,8 @@ fn run() -> tauri::Result<()> {
         }))
         .invoke_handler(tauri::generate_handler![
             commands::list_devices,
+            commands::get_wu_status,
+            commands::search_windows_update,
             commands::set_theme,
             commands::window_ready,
             commands::window_minimize,

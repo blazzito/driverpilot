@@ -7,6 +7,8 @@
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "allow-list-devices",
+    "allow-get-wu-status",
+    "allow-search-windows-update",
     "allow-set-theme",
     "allow-window-ready",
     "allow-window-minimize",
