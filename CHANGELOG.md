@@ -1,7 +1,17 @@
 # Novedades de DriverPilot
 
-Cada sección es una versión. `scripts/release.ps1` la publica como notas del
-release, en español y en inglés.
+Cada sección es una versión. La app muestra la suya al abrirse tras actualizar,
+y `scripts/release.ps1` la publica como notas del release, en los dos idiomas.
+
+## 0.2.0
+
+- Al abrirse, DriverPilot avisa si hay una versión nueva. Solo mira en GitHub;
+  no descarga nada sin tu permiso. Se apaga en Ajustes.
+- Actualiza desde la propia app: descarga la versión nueva, comprueba su firma,
+  la instala y se vuelve a abrir.
+- En Ajustes puedes buscar actualizaciones y ver las novedades.
+
+Si tienes la 0.1.0, instala esta a mano. Las siguientes ya llegarán solas.
 
 ## 0.1.0
 

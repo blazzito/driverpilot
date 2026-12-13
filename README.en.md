@@ -20,6 +20,7 @@ A light, account-free driver updater for Windows 10 and 11. It searches Windows 
 - **Exclusions** by type, provider or device. NVIDIA graphics and HDMI audio, firmware and BIOS are excluded by default.
 - **Windows Update disabled**: if that's your setup, it searches only the Catalog. If you agree, it turns the service on while needed and leaves it as it was, even if the app crashes.
 - **Restart now**, when a driver asks for it.
+- **Signed updates**: when it opens, it tells you if there's a new version of the app (turn it off in Settings). It only downloads and installs it if you agree.
 - **Dark and light themes**, in Spanish and English.
 
 ![History and backups](docs/screenshots/historial.png)
@@ -41,7 +42,8 @@ The installer isn't signed with a code certificate, so Windows SmartScreen may s
 
 ## Privacy and security
 
-- **No telemetry** and no accounts. The app only connects to Microsoft servers, to search for and download drivers.
+- **No telemetry** and no accounts. Drivers are searched for and downloaded only from Microsoft servers.
+- **The one exception is GitHub**, for new versions of the app: when it opens (turn it off in Settings) and when you click “Check for updates”, it reads `latest.json` from the latest release. It sends none of your data; GitHub sees your IP address, as with any visit. The app checks the installer's signature before opening it.
 - **Every download is checked**: it comes from a Microsoft domain, matches the SHA-256 published by the Catalog, and is signed and approved by Microsoft.
 - **Drivers only**: it never installs other Windows updates.
 - **What it stores on your PC:**
@@ -57,7 +59,7 @@ Requirements: [Node.js](https://nodejs.org/) (LTS) and stable [Rust](https://rus
 ```powershell
 npm ci
 npm run tauri dev      # without administrator: shows everything, installs nothing
-npm run tauri build    # installer in target\release\bundle\nsis\
+npm run tauri build -- --no-bundle   # the executable; release.ps1 signs the installer
 ```
 
 Checks: `npm run check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.

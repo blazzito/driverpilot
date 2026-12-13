@@ -79,6 +79,16 @@ pub struct CommandError {
     detail: String,
 }
 
+impl CommandError {
+    pub fn new(code: &'static str, detail: &dyn std::fmt::Display) -> Self {
+        tracing::error!(code, "{detail}");
+        Self {
+            code,
+            detail: detail.to_string(),
+        }
+    }
+}
+
 impl From<Error> for CommandError {
     fn from(e: Error) -> Self {
         Self {
@@ -89,7 +99,7 @@ impl From<Error> for CommandError {
 }
 
 /// Ejecuta en un hilo aparte algo que bloquea, para no congelar la ventana.
-async fn blocking<T: Send + 'static>(
+pub async fn blocking<T: Send + 'static>(
     name: &'static str,
     work: impl FnOnce() -> driverpilot_core::Result<T> + Send + 'static,
 ) -> Result<T, CommandError> {

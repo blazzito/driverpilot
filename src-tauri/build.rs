@@ -30,6 +30,8 @@ fn main() {
         "list_history",
         "revert_update",
         "restart_windows",
+        "check_app_update",
+        "install_app_update",
         "get_exclusions",
         "set_exclusions",
         "set_theme",

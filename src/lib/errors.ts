@@ -64,6 +64,10 @@ export function errorText(error: CommandError): string {
       return tr("Se quitó el driver nuevo, pero Windows puso otro distinto del anterior. Puedes usar el punto de restauración.", "The new driver was removed, but Windows picked one that isn't the previous one. You can use the restore point.");
     case "restart":
       return tr("Windows no pudo reiniciar. Hazlo desde el menú Inicio.", "Windows couldn't restart. Do it from the Start menu.");
+    case "updateCheck":
+      return tr("No se pudo consultar si hay una versión nueva. Revisa tu conexión e inténtalo otra vez.", "Couldn't check for a new version. Check your connection and try again.");
+    case "updateInstall":
+      return tr("No se pudo descargar o comprobar la versión nueva. Sigues con la actual.", "Couldn't download or verify the new version. You're still on the current one.");
     case "notApplied":
       return tr("Windows prefirió el driver que ya tenías. No cambió nada.", "Windows preferred the driver you already had. Nothing changed.");
     case "wuBusy":

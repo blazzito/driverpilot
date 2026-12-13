@@ -6,6 +6,7 @@ pub mod exclusions;
 pub mod restore;
 pub(crate) mod store;
 pub(crate) mod system;
+pub mod update;
 
 use std::fs::{File, OpenOptions};
 use std::os::windows::fs::OpenOptionsExt;

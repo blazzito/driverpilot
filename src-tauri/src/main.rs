@@ -5,6 +5,7 @@
 mod commands;
 mod logs;
 mod paths;
+mod updater;
 
 use driverpilot_core::{safety, wu_service};
 use tauri::{Emitter, Manager};
@@ -42,9 +43,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             std::thread::spawn(|| {
                 safety::restore::recover();
                 wu_service::recover();
+                safety::update::clean();
             });
             Ok(())
         })
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::Pending::default())
         .manage(commands::AppState::new()?)
         .invoke_handler(tauri::generate_handler![
             commands::list_devices,
@@ -64,6 +68,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::list_history,
             commands::revert_update,
             commands::restart_windows,
+            updater::check_app_update,
+            updater::install_app_update,
             commands::get_exclusions,
             commands::set_exclusions,
             commands::set_theme,

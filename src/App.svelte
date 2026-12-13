@@ -1,12 +1,15 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api } from "./lib/api";
+  import AppUpdateDialog from "./lib/AppUpdateDialog.svelte";
+  import AppUpdateNotice from "./lib/AppUpdateNotice.svelte";
   import Icon from "./lib/Icon.svelte";
   import { install } from "./lib/install.svelte";
   import { scan } from "./lib/scan.svelte";
   import type { IconName } from "./lib/icons";
   import { tr } from "./lib/prefs.svelte";
   import TitleBar from "./lib/TitleBar.svelte";
+  import { appUpdates } from "./lib/update.svelte";
   import BackupsView from "./views/BackupsView.svelte";
   import ExclusionsView from "./views/ExclusionsView.svelte";
   import ScanView from "./views/ScanView.svelte";
@@ -25,6 +28,8 @@
 
   onMount(() => {
     void api.windowReady();
+    appUpdates.showNotesOnce();
+    void appUpdates.checkOnStart();
     // Lleva a donde se ve qué se está haciendo.
     void api.onCloseBlocked(() => (tab = install.running || scan.running ? "scan" : "history"));
   });
@@ -49,6 +54,7 @@
       {/each}
     </nav>
     <main class="flex min-w-0 flex-1 flex-col">
+      <AppUpdateNotice />
       {#if tab === "scan"}
         <ScanView />
       {:else if tab === "history"}
@@ -61,3 +67,5 @@
     </main>
   </div>
 </div>
+
+<AppUpdateDialog />

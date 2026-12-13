@@ -14,6 +14,10 @@ class Prefs {
   language = $state<Language>(stored("language", ["es", "en"], "es"));
   /** Crear un punto de restauración antes de actualizar. */
   restorePoint = $state(stored("restorePoint", ["yes", "no"], "yes") === "yes");
+  /** Buscar una versión nueva de la app al abrirla. */
+  checkUpdates = $state(stored("checkUpdates", ["yes", "no"], "yes") === "yes");
+  /** La app ya se había abierto antes en este PC. */
+  readonly returning = localStorage.getItem("theme") !== null;
 }
 
 export const prefs = new Prefs();
@@ -42,6 +46,11 @@ export function setLanguage(language: Language): void {
 export function setRestorePoint(on: boolean): void {
   prefs.restorePoint = on;
   localStorage.setItem("restorePoint", on ? "yes" : "no");
+}
+
+export function setCheckUpdates(on: boolean): void {
+  prefs.checkUpdates = on;
+  localStorage.setItem("checkUpdates", on ? "yes" : "no");
 }
 
 export function initPrefs(): void {

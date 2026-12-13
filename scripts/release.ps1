@@ -5,9 +5,12 @@
 # Antes: subir la versión en Cargo.toml y package.json (las dos iguales),
 # escribir su sección "## <versión>" en CHANGELOG.md (español) y
 # CHANGELOG.en.md (inglés), hacer commit y push a main. Las notas del release
-# son las dos secciones; -Notes las reemplaza.
+# son las dos secciones (las mismas que muestra la app según el idioma);
+# -Notes las reemplaza.
 #
-# Compila el instalador y crea el release v<versión> en el commit actual.
+# Compila el instalador, firmado con %USERPROFILE%\.tauri\driverpilot.key
+# (nunca entra en git), genera latest.json (lo que lee "Buscar
+# actualizaciones") y crea el release v<versión> en el commit actual.
 param(
     [string]$Notes = ""
 )
@@ -16,6 +19,9 @@ $repo = "blazzito/driverpilot"
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
+    $key = Join-Path $env:USERPROFILE ".tauri\driverpilot.key"
+    if (-not (Test-Path $key)) { throw "No está la clave de firma en $key" }
+
     # --- Versión: igual en los dos archivos ------------------------------------
     $version = (Select-String -Path "Cargo.toml" -Pattern '^version = "(.+)"' |
         Select-Object -First 1).Matches[0].Groups[1].Value
@@ -72,24 +78,42 @@ try {
     $ErrorActionPreference = "Stop"
     if ($exists) { throw "El release $tag ya existe." }
 
-    # --- Compilar ---------------------------------------------------------------
+    # --- Compilar y firmar (la clave no tiene contraseña) --------------------
+    $env:TAURI_SIGNING_PRIVATE_KEY = $key
+    Write-Host "Si pide la contraseña de la clave, presiona Enter (no tiene)." -ForegroundColor Yellow
     npm run tauri build
     if ($LASTEXITCODE -ne 0) { throw "Falló la compilación." }
 
     $bundle = Join-Path $root "target\release\bundle\nsis"
     $setupName = "DriverPilot_${version}_x64-setup.exe"
     $setup = Join-Path $bundle $setupName
-    if (-not (Test-Path $setup)) { throw "No se generó el instalador $setup" }
+    $sig = "$setup.sig"
+    if (-not (Test-Path $sig)) { throw "No se generó la firma $sig" }
+
+    $latest = [ordered]@{
+        version   = $version
+        notes     = $Notes
+        pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", [cultureinfo]::InvariantCulture)
+        platforms = [ordered]@{
+            "windows-x86_64" = [ordered]@{
+                signature = (Get-Content $sig -Raw).Trim()
+                url       = "https://github.com/$repo/releases/download/$tag/$setupName"
+            }
+        }
+    }
+    $latestPath = Join-Path $bundle "latest.json"
+    # UTF-8 sin BOM (el actualizador lee JSON estricto).
+    [System.IO.File]::WriteAllText($latestPath, ($latest | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
 
     # Las notas van en un archivo: PowerShell 5.1 parte los argumentos con
     # comillas dobles al pasarlos a un programa externo.
     $notesPath = Join-Path $bundle "release-notes.md"
     [System.IO.File]::WriteAllText($notesPath, $Notes, (New-Object System.Text.UTF8Encoding $false))
-    gh release create $tag $setup --repo $repo --target $head --title "DriverPilot $version" --notes-file $notesPath
+    gh release create $tag $setup $latestPath --repo $repo --target $head --title "DriverPilot $version" --notes-file $notesPath
     if ($LASTEXITCODE -ne 0) { throw "No se pudo crear el release." }
     Write-Host "Publicado: https://github.com/$repo/releases/tag/$tag"
 }
 finally {
-    Remove-Item env:GH_TOKEN -ErrorAction SilentlyContinue
+    Remove-Item env:GH_TOKEN, env:TAURI_SIGNING_PRIVATE_KEY -ErrorAction SilentlyContinue
     Pop-Location
 }

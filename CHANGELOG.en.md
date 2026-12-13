@@ -1,7 +1,18 @@
 # What's new in DriverPilot
 
-Each section is a version. `scripts/release.ps1` publishes it as the release
-notes, in Spanish and English.
+Each section is a version. The app shows its own when it opens after an update,
+and `scripts/release.ps1` publishes it as the release notes, in both languages.
+
+## 0.2.0
+
+- When it opens, DriverPilot tells you if there's a new version. It only looks
+  on GitHub; nothing is downloaded without your permission. Turn it off in
+  Settings.
+- Update from the app itself: it downloads the new version, checks its
+  signature, installs it and opens again.
+- In Settings you can check for updates and see what's new.
+
+If you have 0.1.0, install this one by hand. The next ones will come to you.
 
 ## 0.1.0
 

@@ -207,6 +207,12 @@ export interface WuStatus {
   pausedUntil: string | null;
 }
 
+export interface AppUpdate {
+  version: string;
+  /** En español y en inglés, separadas por una línea `---`. */
+  notes: string | null;
+}
+
 /** Error de un comando de Rust. */
 export interface CommandError {
   code: string;
@@ -232,6 +238,10 @@ export const api = {
   cancelInstall: () => invoke<void>("cancel_install"),
   onInstallProgress: (handler: (progress: InstallProgress) => void): Promise<UnlistenFn> =>
     listen<InstallProgress>("install-progress", (e) => handler(e.payload)),
+  checkAppUpdate: () => invoke<AppUpdate | null>("check_app_update"),
+  installAppUpdate: () => invoke<void>("install_app_update"),
+  onAppUpdateProgress: (handler: (percent: number | null) => void): Promise<UnlistenFn> =>
+    listen<number | null>("app-update-progress", (e) => handler(e.payload)),
   getExclusions: () => invoke<Exclusions>("get_exclusions"),
   setExclusions: (exclusions: Exclusions) => invoke<void>("set_exclusions", { exclusions }),
   getRestoreStatus: () => invoke<RestoreStatus>("get_restore_status"),

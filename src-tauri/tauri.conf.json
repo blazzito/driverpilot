@@ -30,8 +30,15 @@
       "freezePrototype": true
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE4MUEwMEI0MzVCNzM4MjEKUldRaE9MYzF0QUFhcVBWVjZvckZDTFJFSVBIdG1ocWRIa1doVEdySTlRcmt5dmFxK1R0Slo2REcK",
+      "endpoints": ["https://github.com/blazzito/driverpilot/releases/latest/download/latest.json"]
+    }
+  },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["nsis"],
     "publisher": "DriverPilot",
     "shortDescription": "Actualizador de drivers para Windows",

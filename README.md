@@ -20,6 +20,7 @@ Actualizador de drivers para Windows 10 y 11, ligero y sin cuentas. Busca en Win
 - **Exclusiones** por tipo, proveedor o dispositivo. Gráficos y audio HDMI de NVIDIA, firmware y BIOS vienen excluidos.
 - **Windows Update deshabilitado**: si lo tienes así, busca solo en el Catalog. Si aceptas, lo activa mientras haga falta y lo deja como estaba, aunque la app se cierre de golpe.
 - **Reiniciar ahora**, cuando un driver lo pida.
+- **Actualizaciones firmadas**: al abrirse avisa si hay una versión nueva de la app (se apaga en Ajustes). Solo la descarga e instala si tú lo aceptas.
 - **Tema oscuro y claro**, en español e inglés.
 
 ![Historial y respaldos](docs/screenshots/historial.png)
@@ -41,7 +42,8 @@ El instalador no está firmado con un certificado de código, así que Windows S
 
 ## Privacidad y seguridad
 
-- **Sin telemetría** ni cuentas. La app solo se conecta a servidores de Microsoft, para buscar y descargar drivers.
+- **Sin telemetría** ni cuentas. Los drivers se buscan y descargan solo de servidores de Microsoft.
+- **Única excepción, GitHub**, para las versiones nuevas de la app: al abrirse (se apaga en Ajustes) y cuando pulsas «Buscar actualizaciones» lee `latest.json` del último release. No envía datos tuyos; GitHub ve tu dirección IP, como en cualquier visita. La app comprueba la firma del instalador antes de abrirlo.
 - **Cada descarga se comprueba**: viene de un dominio de Microsoft, coincide con el SHA-256 que publica el Catalog y está firmada y aprobada por Microsoft.
 - **Solo drivers**: nunca instala otras actualizaciones de Windows.
 - **Qué guarda en tu equipo:**
@@ -57,7 +59,7 @@ Requisitos: [Node.js](https://nodejs.org/) (LTS) y [Rust](https://rustup.rs/) es
 ```powershell
 npm ci
 npm run tauri dev      # sin administrador: se ve todo, pero no instala
-npm run tauri build    # instalador en target\release\bundle\nsis\
+npm run tauri build -- --no-bundle   # el ejecutable; el instalador lo firma release.ps1
 ```
 
 Comprobaciones:
@@ -78,6 +80,8 @@ cargo deny check       # cargo install cargo-deny
 1. Sube la versión en `Cargo.toml` y `package.json` (las dos iguales) y escribe sus notas en `CHANGELOG.md` y `CHANGELOG.en.md`.
 2. Haz commit y push a `main`.
 3. Ejecuta `powershell -ExecutionPolicy Bypass -File .\scripts\release.ps1`
+
+El script firma el instalador con `%USERPROFILE%\.tauri\driverpilot.key`, que nunca entra en git, y genera `latest.json`, que es lo que lee la app.
 
 ## Licencia
 
